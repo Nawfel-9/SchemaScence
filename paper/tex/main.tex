@@ -1,0 +1,815 @@
+\documentclass[11pt]{article}
+
+% ---------------------------------------------------------------------------
+% SchemaSense paper -- compiles on Overleaf with pdfLaTeX + BibTeX.
+% Run order on Overleaf is automatic. Locally: pdflatex -> bibtex -> pdflatex x2.
+% ---------------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{natbib}                 % author-year citations
+\usepackage[hidelinks]{hyperref}
+
+\lstdefinestyle{code}{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  framesep=4pt,
+  backgroundcolor=\color{gray!8},
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  breakatwhitespace=false
+}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{\textbf{A Local, Inspectable Vision-Language Pipeline for\\ Engineering Diagram Question Answering}}
+\author{SchemaSense\\\small\texttt{<add author name(s) and affiliation here>}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Vision-language models (VLMs) answer questions about engineering diagrams by consuming
+the full image and emitting an answer, but they expose no intermediate evidence: a user
+cannot see which symbols were read, how components were judged to be connected, or whether
+the answer rests on the model's reading of the drawing or on a prior. We study whether a
+\emph{local, multi-stage VLM pipeline} can answer engineering diagram questions while
+\emph{preserving inspectable intermediate artifacts} --- per-symbol detections with
+bounding boxes, a typed component graph, per-stage timing, and a recorded provenance for
+the final answer. We describe SchemaSense, a fully local system (a single quantised
+Qwen3-VL model served by \code{llama.cpp}, with Python orchestration and a NetworkX graph)
+that tiles a diagram, spots symbols against a controlled vocabulary, builds a connectivity
+graph by querying the model on annotated local crops, answers from the graph, and
+optionally verifies with a full-image pass. We assemble a 104-question / 15-diagram
+benchmark (expanded from an initial 45-question set) spanning counting, identification,
+connectivity, specification, and anomaly questions, and evaluate three configurations with
+\emph{independently executed} baselines (the shipped evaluator confounds them; we document
+and correct this). On this benchmark the single-shot full-image pass and the full hybrid
+system score identically ($97/104$, $93.3\%$), while the graph-only reasoner is markedly
+weaker ($80/104$, $76.9\%$); the hybrid's final answer comes from the visual verifier on
+\textbf{all 104} questions, so it reproduces the single-shot answer exactly while costing
+roughly ten times the latency ($9.0$\,s vs $0.9$\,s) and $2.8\times$ the VLM calls. The
+same pattern held on the smaller 45-question set ($93.3 / 75.6 / 93.3$), i.e.\ the finding
+replicated when the benchmark was more than doubled. The graph is empty on $43/104$
+questions (the same 6 of 15 diagrams whose notation lies outside the symbol vocabulary);
+the system records a detection-and-graph evidence trail on the remaining 61 and a recorded
+visual-fallback provenance everywhere. We report per-stage latency and VLM-call counts, an
+error analysis grouped by failure source (single-shot errors are dominated by under-counts
+plus a few hard label reads), and the proportion of answers backed by graph versus visual
+evidence. Our results support the feasibility of provenance-aware local diagram QA on this
+dataset, and show that on it the graph contributes auditable evidence rather than accuracy;
+they do not establish state-of-the-art accuracy, robustness, or generalisation, and the
+evaluation is limited by dataset size and by the use of the answering model as its own
+judge.
+\end{abstract}
+
+\section{Introduction}
+
+\subsection{Motivation}
+Engineering diagrams --- piping and instrumentation diagrams (P\&IDs), process flow
+diagrams, electrical schematics, ladder logic, and control loops --- encode safety- and
+operations-critical information in a dense graphical notation. Automated question answering
+over such diagrams is attractive for design review, commissioning, and maintenance.
+General-purpose VLMs are now capable enough to answer many such questions directly from the
+image. However, in engineering settings the \emph{answer alone} is rarely sufficient: a
+reviewer needs to know \emph{why} the system gave an answer, which glyphs it read, and
+whether the answer is grounded in the drawing or guessed. A single-shot VLM provides none
+of this; it is a black box over a high-stakes artifact.
+
+A second concern is deployment. Diagrams are frequently confidential. Sending them to a
+hosted multimodal API may be precluded by client confidentiality or by regulatory
+constraints. A system that runs entirely on local hardware removes this barrier but
+inherits the limits of smaller, quantised open models.
+
+\subsection{Problem statement}
+We consider short-answer question answering over a single engineering diagram image,
+performed entirely on local hardware, where the system must additionally emit
+\emph{inspectable intermediate artifacts} that let a human audit the answer. The research
+question is:
+\begin{quote}
+\textbf{RQ.} Can a local, multi-stage VLM pipeline answer engineering-diagram questions
+while preserving intermediate evidence --- symbol detections, a typed component graph, and
+a recorded answer provenance --- and what does each stage actually contribute to the final
+answer on a small, controlled benchmark?
+\end{quote}
+
+\subsection{Research gap}
+Prior work either (i) maximises end-to-end accuracy with a single model and no exposed
+intermediate structure, (ii) builds symbol/graph extractors for specific diagram families
+using supervised detectors that require large labelled corpora, or (iii) studies
+agentic/tool-using VLMs whose intermediate ``thoughts'' are free text rather than typed,
+image-grounded artifacts. We are not aware of a \emph{local-first} engineering-diagram QA
+system that couples a controlled-vocabulary symbol spotter, an explicit connectivity graph,
+and a recorded fusion decision between graph reasoning and full-image verification, and that
+has been evaluated with the graph and visual paths \emph{separated} so their individual
+contributions are measurable. We also observe --- and correct --- a confound in the
+repository's own evaluation, where the ``baseline'' reuses the system's own visual answer,
+making the two indistinguishable.
+
+\subsection{Contributions}
+We make the following contributions, each supported by code, artifacts, or experiments, and
+stated without claims of novelty beyond what we can show:
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{A reproducible, local, provenance-aware diagram-QA pipeline}
+  (Section~\ref{sec:method}) implemented around a single quantised Qwen3-VL model, in which
+  every stage writes an inspectable artifact: tile geometry, per-symbol detections with
+  normalised boxes, a typed NetworkX graph, and a per-answer provenance record
+  (\code{hybrid\_decision}).
+\item \textbf{A corrected evaluation protocol} (Section~\ref{sec:setup}) that runs the
+  single-shot baseline, graph-only pipeline, and full hybrid as \emph{independent}
+  configurations. We document the confound in the shipped evaluator
+  (\code{eval.py} / \code{api\_server.py}) whereby the baseline reuses the system's own
+  visual answer, and provide a harness (\code{experiments/run\_ablations.py}) that avoids it.
+\item \textbf{A component-contribution study on a 104-question benchmark}
+  (Section~\ref{sec:results}) reporting per-type accuracy, per-stage latency, and VLM-call
+  counts for each configuration, and quantifying how often the hybrid system's answer comes
+  from graph versus visual evidence and how often the graph is empty.
+\item \textbf{Intermediate and provenance metrics with an honest account of their limits}
+  (Sections~\ref{sec:results},~\ref{sec:threats}): graph node/edge statistics, empty-graph
+  rate, fusion-source distribution, and graph-vs-visual agreement, plus a documented
+  annotation protocol and scoring script (\code{experiments/detection\_eval.py}) for the
+  symbol-detection precision/recall that the repository currently lacks ground truth to
+  compute.
+\end{enumerate}
+
+\subsection{Summary of evidence}
+On the evaluated benchmark, a strong full-image local VLM answers most questions correctly
+($97/104$), and the multi-stage pipeline matches it while adding an auditable trail on the
+diagrams whose notation matches the symbol vocabulary. The graph-only path is not a free
+lunch ($80/104$): on 6 of 15 diagrams the controlled-vocabulary spotter produces no
+detections, the graph is empty ($43/104$ questions), and the reasoner must consult the
+image regardless. The same ordering held on an earlier 45-question version of the benchmark,
+so the conclusion is not an artifact of one small sample. These results are best read as
+\emph{feasibility evidence for provenance-aware local diagram QA}, bounded by a
+still-modest dataset and by self-judging.
+
+\section{Related Work}
+We position SchemaSense against six strands of work. Each cited work supports a specific
+claim about what exists and what gap remains.
+
+\paragraph{Vision-language models for documents and diagrams.}
+OCR-free document understanding models such as Donut \citep{kim2022donut} and Pix2Struct
+\citep{lee2023pix2struct} read pixels directly and generate structured text, removing the
+brittle OCR-then-parse pipeline. General instruction-tuned VLMs --- the Qwen-VL series
+\citep{bai2023qwenvl,wang2024qwen2vl,bai2025qwen25vl}, on which our local model is based ---
+extend this to open-ended visual question answering with bounding-box grounding. These
+models are the substrate we build on; the gap is that they are evaluated and deployed as
+end-to-end black boxes, without exposing the intermediate symbol- and graph-level evidence
+that an engineering reviewer needs.
+
+\paragraph{Multimodal QA over visual documents.}
+Benchmarks such as DocVQA \citep{mathew2021docvqa}, InfographicVQA
+\citep{mathew2022infographicvqa}, ChartQA \citep{masry2022chartqa}, DVQA
+\citep{kafle2018dvqa}, and FigureQA \citep{kahou2018figureqa} established visual
+document/figure QA as a task and showed that counting, reading, and relational questions
+each stress different model abilities. AI2D \citep{kembhavi2016ai2d} specifically targets
+\emph{diagram} understanding with diagram structure. These motivate our question typology
+(counting, identification, connectivity, specification, anomaly) but target textbook
+figures, charts, and infographics rather than engineering schematics, and they score only
+the final answer; none require the system to emit an auditable evidence trail.
+
+\paragraph{Technical-diagram and schematic digitisation.}
+A line of work digitises engineering drawings with supervised detectors and graph search:
+P\&ID information extraction \citep{rahul2019pid}, Digitize-PID
+\citep{paliwal2021digitizepid}, and graph-based engineering-diagram parsing
+\citep{mani2020engdiagram}. These produce explicit symbols and connectivity --- the kind of
+structured output we also want --- but rely on family-specific labelled training data and
+fixed symbol detectors, and they target extraction rather than natural-language QA.
+SchemaSense instead obtains symbols and edges \emph{zero-shot} by prompting a general VLM,
+trading detector accuracy for flexibility and locality; our results quantify the cost of
+that trade (empty graphs on out-of-vocabulary notation).
+
+\paragraph{Graph-based reasoning and visual grounding.}
+Scene-graph representations \citep{johnson2015scenegraph,xu2017scenegraph} and scene-graph
+question answering \citep{hudson2019gqa} show that an explicit graph of objects and
+relations supports compositional, inspectable reasoning, and neuro-symbolic VQA
+\citep{yi2018nsvqa} executes programs over such structure. SchemaSense adopts the graph idea
+for engineering connectivity but constructs the graph with VLM queries on local crops rather
+than a trained relation network, and it uses the graph as \emph{evidence and provenance}
+rather than as the sole inference substrate.
+
+\paragraph{Multi-stage and agentic VLM systems.}
+Reasoning-and-acting frameworks \citep{yao2023react}, visual programming
+\citep{gupta2023visprog}, and modular VLM tool-use \citep{suris2023vipergpt,yang2023mmreact}
+decompose a visual task into stages or tool calls. Set-of-Mark prompting
+\citep{yang2023setofmark} overlays numbered marks on an image to elicit more reliable
+grounded responses --- directly analogous to our connector, which draws numbered candidate
+boxes on a crop and asks the model which are connected. These works show that decomposition
+and visual marking help; the gap is that their intermediate state is typically transient
+free-text ``reasoning'', whereas SchemaSense persists \emph{typed, image-grounded} artifacts
+(detections, graph, provenance) to disk for audit.
+
+\paragraph{Explainability, provenance, auditability; local deployment.}
+Calls for interpretable rather than post-hoc-explained models
+\citep{doshivelez2017interpretable,rudin2019stopexplaining} and for documented data/model
+provenance \citep{gebru2021datasheets,mitchell2019modelcards} frame why an auditable trail
+matters in high-stakes settings; work on object hallucination in VLMs \citep{li2023pope}
+shows why a black-box answer should not be trusted blindly. On the systems side,
+\code{llama.cpp} \citep{gerganov2023llamacpp} and low-bit quantisation
+\citep{dettmers2022llmint8,frantar2023gptq} make it practical to serve an 8B multimodal
+model locally. SchemaSense combines these: it runs locally and treats inspectability as a
+first-class output. Following this literature, we claim \emph{inspectable intermediate
+artifacts and recorded provenance} rather than full interpretability.
+
+\section{Task Definition and System Overview}
+
+\subsection{Formal task}
+Let $I$ be a single diagram image and $q$ a natural-language question. The system must
+produce a short textual answer $a$ and an evidence record $E = (D, G, P, T)$, where $D$ is
+a set of symbol detections, $G$ a typed component graph, $P$ a provenance record naming the
+source of $a$, and $T$ per-stage timing. Answers are short strings; grading
+(Section~\ref{sec:metrics}) is rule-based for numeric/spec questions and model-judged
+otherwise.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Input:} one raster image (PNG/JPG/\ldots); free-text question.
+\item \textbf{Output:} short answer string; plus $E$ written to disk as JSON/PNG/pickle.
+\item \textbf{Question types:} counting, identification, connectivity, specification, anomaly.
+\item \textbf{Diagram types:} P\&IDs, process-flow/block diagrams, electrical and
+  digital-logic schematics, ladder logic, and control loops.
+\end{itemize}
+
+\subsection{Why local and why inspectable}
+Local processing is motivated by diagram confidentiality: the only network traffic during
+operation is between the Python process and a \code{llama.cpp} server on \code{127.0.0.1}.
+Inspectability is motivated by auditability: a single-shot VLM answer cannot be checked
+against the drawing without re-reading it, whereas a detection overlay, a typed graph, and a
+provenance record let a reviewer trace the answer to specific glyphs or to an explicit
+``answered from full image'' decision. We therefore measure not only accuracy but also what
+fraction of answers carry graph evidence versus visual fallback.
+
+\subsection{Pipeline overview}
+The pipeline has five stages (Cartographer $\to$ Spotter $\to$ Connector $\to$ Reasoner
+$\to$ Visual Verifier) plus an MD5-keyed cache and a fusion policy
+(Figure~\ref{fig:pipeline}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig-pipeline.png}
+\caption{Pipeline overview. The graph pipeline (blue) tiles the image, spots symbols,
+builds a typed graph, and answers graph-first, writing inspectable artifacts. The visual
+verifier (red) is a single full-image VLM pass --- identical to the single-shot baseline ---
+and, under the current fusion policy, supplies the final answer on this benchmark.}
+\label{fig:pipeline}
+\end{figure}
+
+\section{Method}\label{sec:method}
+We describe each module by its inputs, outputs, parameters, assumptions, failure modes, and
+where it is implemented. Prompts are embedded in the source files; we cite their locations
+and summarise their structure in Appendix~\ref{app:prompts}.
+
+\subsection{Cartographer (tiling and coordinate mapping)}
+\emph{Implementation:} \code{src/agents/cartographer.py}.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Input:} a PIL image. \textbf{Output:} tiles
+  \code{\{tile\_id, image, x1, y1, x2, y2\}}; utilities to map a tile-relative percentage box
+  back to full-image pixels and to merge per-tile detections by IoU.
+\item \textbf{Parameters:} \code{tile\_size}\,$=768$, \code{overlap}\,$=0.2$
+  (stride $=\lfloor 768(1-0.2)\rfloor = 614$); merge \code{iou\_threshold}\,$=0.4$.
+\item \textbf{Behaviour:} if both image dimensions are $\le 768$, a single tile is used;
+  otherwise overlapping tiles are generated, the last row/column snapped to the image edge,
+  and short tiles padded to \code{tile\_size} on a white background.
+\item \textbf{Assumptions:} symbols are smaller than a tile; a $20\%$ overlap suffices.
+\item \textbf{Failure modes:} a symbol straddling a tile boundary may be detected twice
+  (handled by IoU merge) or clipped. In this benchmark $14/15$ diagrams exceed $768$\,px on a
+  side, so tiling is active for almost all images.
+\end{itemize}
+
+\subsection{Symbol Spotter (controlled-vocabulary detection)}
+\emph{Implementation:} \code{src/agents/spotter.py}.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Input:} a tile. \textbf{Output:} detections
+  \code{\{symbol\_type, label, bbox (percent), confidence\}}.
+\item \textbf{Controlled vocabulary:} a fixed list of canonical symbol types across three
+  groups (P\&ID, electrical, hydraulic --- e.g.\ \code{gate\_valve}, \code{centrifugal\_pump},
+  \code{pressure\_indicator}, \code{resistor}, \code{diode}, \code{vessel\_tank}), with an
+  alias map normalising synonyms. The prompt (Appendix~\ref{app:prompts}) requests only these
+  types, with tight boxes around the symbol body in normalised $0$--$1000$ coordinates.
+\item \textbf{Post-processing:} type normalisation; a confidence threshold of $0.3$;
+  bounding-box normalisation that accepts $0$--$1$, $0$--$100$, and $0$--$1000$ input scales
+  and rejects boxes below minimum side/area; same-type IoU de-duplication; and an optional
+  OpenCV geometry refinement (contour + Hough-circle search) for round/rectangular types.
+\item \textbf{Assumptions:} the diagram's notation overlaps the controlled vocabulary;
+  symbol bodies are visually distinct from labels and lines.
+\item \textbf{Failure modes (observed):} on block/flow diagrams whose components are
+  text-labelled rectangles rather than canonical glyphs
+  (e.g.\ diagram~1, Figure~\ref{fig:overlay1}), the spotter correctly returns nothing
+  canonical, yielding an empty graph; small inline valves and relief valves are missed
+  (recall gap, Section~\ref{sec:results}).
+\end{itemize}
+Algorithm~1 (Appendix~\ref{app:algos}) summarises spotting and de-duplication.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.66\linewidth]{figures/fig-overlay-diagram1.png}
+\caption{Detection overlay for diagram~1, a text-labelled water-treatment block diagram. The
+controlled-vocabulary spotter draws no boxes (zero detections), so the graph is empty and the
+answer is produced by the visual verifier. Six of fifteen diagrams behave this way.}
+\label{fig:overlay1}
+\end{figure}
+
+\subsection{Connector (typed graph construction)}
+\emph{Implementation:} \code{src/agents/connector.py}.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Input:} the full image and the merged detections. \textbf{Output:} a
+  \code{networkx.Graph} whose nodes carry \code{symbol\_type}, \code{label}, \code{bbox}
+  (absolute pixels), and \code{confidence}, and whose edges carry a \code{connection\_type}
+  $\in \{$pipe, wire, line, unknown$\}$; plus query and warning counters.
+\item \textbf{Behaviour:} each detection becomes a node. For each target node, a context
+  window is expanded by $60\%$ around its box; candidate nodes whose boxes intersect that
+  window are collected; the crop is annotated with the target ($\star$) and \emph{numbered}
+  candidate boxes (a Set-of-Mark-style prompt); the model is asked which numbered candidates
+  are directly connected and by what link type; parsed answers add edges.
+\item \textbf{Parameters:} context \code{expansion}\,$=0.6$; per-query \code{retries}\,$=1$,
+  \code{temperature}\,$=0$, \code{max\_tokens}\,$=512$.
+\item \textbf{Assumptions:} direct connectivity is decidable from a local crop; box
+  intersection of the expanded window is a sufficient candidate filter.
+\item \textbf{Failure modes:} long-range connections beyond the context window are never
+  proposed and thus never found; a missed detection removes a node and all its edges; a
+  failed VLM/JSON parse drops that node's edges.
+\end{itemize}
+Algorithm~2 (Appendix~\ref{app:algos}) summarises graph construction.
+
+\subsection{Reasoner (graph-first answering)}
+\emph{Implementation:} \code{src/agents/reasoner.py}.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Input:} question, graph, full image. \textbf{Output:}
+  \code{\{answer, reasoning, used\_image\_lookup, n\_reflections, confidence\}}.
+\item \textbf{Behaviour:} the graph is serialised to compact text; the model either answers
+  from the graph or requests a visual lookup. If it requests a lookup, the named target is
+  matched to graph nodes by a token-overlap score, the relevant region is cropped (or the
+  full image if no node matches), and the model is asked again, up to
+  \code{max\_reflections}\,$=2$. On any exception it fails safe to \code{answer}\,$=$\,``unknown''.
+\item \textbf{Failure modes:} an empty or sparse graph forces an immediate full-image
+  lookup, collapsing the ``graph-first'' property to a visual read; a wrong node match crops
+  the wrong region.
+\end{itemize}
+
+\subsection{Visual Verifier and fusion policy}\label{sec:fusion}
+\emph{Implementation:} \code{src/orchestrator.py} (\code{\_hybrid\_answer},
+\code{\_should\_use\_visual\_fallback}, \code{\_select\_hybrid\_answer}); the verifier is
+\code{src/baseline.py:baseline\_answer}.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Input:} image, question, type, graph, graph answer. \textbf{Output:} the final
+  answer, a \code{visual\_answer}, and a \code{hybrid\_decision} provenance record.
+\item \textbf{Behaviour (as implemented):} the verifier is a single full-image VLM call ---
+  \emph{identical to the single-shot baseline}. The current policy
+  \code{\_should\_use\_visual\_fallback} returns \code{True} on every branch, so the verifier
+  always runs; \code{\_select\_hybrid\_answer} returns the visual answer unless it is
+  empty/``unknown''/``none'', in which case it keeps the graph answer. Consequently the hybrid
+  answer equals the single-shot answer in almost all cases, and the graph serves primarily as
+  recorded evidence. We treat this as an empirical finding to be measured
+  (Section~\ref{sec:results}), not an intended invariant; the policy is a single function that
+  could be made genuinely selective.
+\item \textbf{Failure modes:} because the policy is not selective, the system cannot
+  currently \emph{prefer} a correct graph answer over an incorrect visual one.
+\end{itemize}
+Algorithm~3 (Appendix~\ref{app:algos}) summarises final-answer selection.
+
+\subsection{Caching, artifacts, and provenance}
+The image is hashed (MD5); detections (\code{\{hash\}\_detections.json}) and the graph
+(\code{\{hash\}\_graph.pkl}) are cached in \code{data/cache/}. The cache key is the image,
+not the question, so many questions over one diagram reuse the same detections and graph. Per
+analysis the system writes a detection overlay, a graph image, and a
+\code{latest\_analysis.json} containing the answer, the graph answer, the visual answer, the
+\code{hybrid\_decision}, graph statistics, timing, and a per-agent timeline --- the
+inspectable trail evaluated in Section~\ref{sec:results}.
+
+\section{Experimental Setup}\label{sec:setup}
+
+\subsection{Dataset}
+The benchmark is \code{data/questions.json} with 15 diagrams in \code{data/diagrams/}.
+Descriptive statistics are computed by \code{experiments/dataset\_stats.py}
+(Table~\ref{tab:dataset}; full per-diagram table in \code{paper/tables/dataset\_stats.md}):
+104 questions over 15 diagrams ($6$--$8$ per diagram); image widths $556$--$1296$\,px,
+heights $357$--$836$\,px, with $14/15$ exceeding $768$\,px on a side (tiling active);
+difficulty easy~58, medium~40, hard~6. Each row has
+\code{\{id, diagram, question, answer, type, difficulty\}}; gold answers are short strings.
+
+\begin{table}[t]
+\centering
+\caption{Benchmark composition by question type ($N=104$).}
+\label{tab:dataset}
+\begin{tabular}{lr}
+\toprule
+Type & $N$ \\
+\midrule
+identification & 44 \\
+counting       & 28 \\
+connectivity   & 20 \\
+anomaly        & 7 \\
+specification  & 5 \\
+\midrule
+\textbf{total} & \textbf{104} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Dataset construction and versioning.}
+The benchmark was built in two stages. An initial 45 questions
+(\code{data/questions\_v1.json}) were authored with the system; we then added 59 questions
+(\code{experiments/extend\_dataset.py}, ids \code{q46}--\code{q104}), each authored by directly
+inspecting the diagram so that the gold answer is image-verifiable, and balanced to add
+harder counting (e.g.\ four modems on the SCADA diagram, three flow elements on the
+high-level-select P\&ID), more specification reads (resistor values), connectivity
+(controller$\to$valve), and true-absence anomaly checks (``is a temperature sensor shown?''
+$\to$ no) that probe for hallucinated presence rather than only ``missing $\to$ no''. While
+authoring we re-checked the original gold answers we could verify and found no errors
+(e.g.\ the basin in diagram~10 does carry two DO instruments, AT and AE). The expansion lets
+us test whether the headline finding survives a larger, more discriminating set; it does
+(Section~\ref{sec:results}). This remains a small, author-curated benchmark and we treat it as
+a limited, controlled probe throughout (Section~\ref{sec:threats}).
+
+\subsection{Model and environment}
+\textbf{Model:} Qwen3-VL-8B-Instruct, \code{Q8\_0} GGUF, with its multimodal projector,
+served by \code{llama.cpp}'s OpenAI-compatible server at \code{http://127.0.0.1:8080/v1}.
+\textbf{Decoding:} pipeline calls use \code{temperature}\,$=0$ (greedy); \code{max\_tokens}
+caps $512$--$1536$; client timeout $75$\,s. \textbf{Software:} Python (conda env \code{SS});
+\code{openai}, \code{pillow}, \code{networkx}, \code{opencv-python}, \code{fastapi},
+\code{matplotlib}. The host CPU/GPU is not asserted beyond ``a single local machine'';
+latency numbers are therefore indicative, while VLM-call counts are hardware-independent.
+
+\subsection{Configurations (baselines and ablations)}
+We evaluate three independently executed configurations via
+\code{experiments/run\_ablations.py}:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{single\_shot} --- \code{baseline\_answer($I$, $q$)}: one full-image VLM call.
+  By construction this is \emph{also} the system's visual verifier, so it doubles as the
+  visual-only baseline.
+\item \textbf{graph\_only} --- \code{schemasense(use\_hybrid=False)}: final answer from the
+  graph-first reasoner (which may still consult image crops for matched nodes, but has no
+  full-image verifier).
+\item \textbf{hybrid} --- \code{schemasense(use\_hybrid=True)}: the full shipped system with
+  the fusion policy of Section~\ref{sec:fusion}.
+\end{itemize}
+
+\paragraph{Correction of a shipped confound.}
+The repository's \code{eval.py} and the web evaluator (\code{api\_server.py}) set the
+``baseline'' to the system's own \code{visual\_answer}
+(\code{\_baseline\_from\_schemasense*}). Because the hybrid answer is itself the visual
+answer in almost all cases, the shipped \code{outputs/results\_table.md} shows identical
+SchemaSense and baseline predictions on all 45 questions ($44/45$ each). Our harness instead
+runs each configuration separately so the comparison is meaningful. Additional ablations
+(no-tiling, no-connector, tile-size/overlap sweeps, prompt variants) are \emph{not yet run};
+they require regenerating detections under modified settings, and we specify them as future
+work rather than report fabricated numbers.
+
+\subsection{Metrics and grading}\label{sec:metrics}
+\textbf{Accuracy:} per \code{eval.py:grade} --- rule-based for counting (first-number match)
+and specification (value/unit within $5\%$); an LLM judge (the \emph{same} Qwen3-VL) for
+identification, connectivity, and anomaly. We report overall accuracy \emph{and} the
+rule-graded subset separately, because the LLM judge shares the answering model and is
+therefore a biased estimator (Section~\ref{sec:threats}). \textbf{Cost:} mean end-to-end
+latency and mean VLM-call count per question (the latter via a counter added to
+\code{src/vlm.py}, read before grading so judge calls are excluded). \textbf{Structure/
+provenance:} graph nodes/edges, empty-graph rate, distribution of
+\code{final\_answer\_source}, hybrid-vs-single-shot agreement, and graph-only-vs-single-shot
+agreement. \textbf{Detection quality:} an IoU-matched precision/recall/F1 is \emph{defined and
+scriptable} (\code{experiments/detection\_eval.py}) but not computable without symbol-level
+ground truth, which the repository lacks; we report a small manual precision audit and an
+annotation plan instead.
+
+\subsection{Reproduction commands}
+\begin{lstlisting}[style=code]
+# 0. Serve the model (required for any VLM-dependent step)
+llama-server -m models/qwen3-vl-8b-q8/Qwen3VL-8B-Instruct-Q8_0.gguf `
+  --mmproj models/qwen3-vl-8b-q8/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf `
+  --host 127.0.0.1 --port 8080 --ctx-size 8192 --n-gpu-layers 999
+
+# 1. Dataset + cached-artifact statistics (no VLM)
+conda run -n SS python experiments/dataset_stats.py
+# 2. Baselines + ablations (VLM)
+conda run -n SS python experiments/run_ablations.py
+# 3. Detection metric (prints annotation instructions until GT is provided)
+conda run -n SS python experiments/detection_eval.py
+# 4. Figures
+conda run -n SS python experiments/make_figures.py
+\end{lstlisting}
+
+\section{Results}\label{sec:results}
+All numbers are from one run of \code{experiments/run\_ablations.py} over the 104 questions
+(\code{experiments/results/ablations.json}); greedy decoding is near- but not strictly
+deterministic, so a re-run may move a question or two (Section~\ref{sec:threats}). Where
+noted, the 45-question result is from an earlier run of the same harness.
+
+\subsection{Main QA accuracy}
+The single-shot full-image pass and the hybrid system are tied at $97/104$
+(Table~\ref{tab:overall}, Figure~\ref{fig:acclat}). The graph-only pipeline is $\sim$16
+points lower overall and $\sim$18 points lower on the unbiased rule-graded subset. These
+figures closely match the earlier 45-question run ($93.3 / 75.6 / 93.3$), i.e.\ the ordering
+replicated on a $2.3\times$ larger set.
+
+\begin{table}[t]
+\centering
+\caption{Overall accuracy, cost, and per-configuration totals ($N=104$). Rule-graded
+counts the 33 counting + specification questions graded without the LLM judge.}
+\label{tab:overall}
+\begin{tabular}{lccccc}
+\toprule
+Config & Accuracy & Acc \% & Rule-graded (33) & Mean latency (s) & Mean VLM calls \\
+\midrule
+single\_shot & 97/104 & 93.3 & 28/33 (84.8) & 0.93 & 1.0 \\
+graph\_only  & 80/104 & 76.9 & 22/33 (66.7) & 3.50 & 1.8 \\
+hybrid       & 97/104 & 93.3 & 28/33 (84.8) & 8.99 & 2.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig-accuracy-latency.png}
+\caption{Accuracy (left) and mean latency (right) by configuration. \code{single\_shot} and
+\code{hybrid} are tied in accuracy; \code{hybrid} costs roughly ten times the latency.}
+\label{fig:acclat}
+\end{figure}
+
+\subsection{Per-type accuracy}
+The graph-only pipeline loses most ground on counting ($18/28$) and connectivity ($14/20$)
+--- where a missed detection or a missing edge removes the evidence needed to answer --- and
+also drops several identification questions ($37/44$) through wrong node-to-label matches
+(Section~\ref{sec:analysis}). It matches the others on anomaly (existence checks, answered
+from the image regardless). See Table~\ref{tab:pertype} and Figure~\ref{fig:pertype}.
+
+\begin{table}[t]
+\centering
+\caption{Accuracy by question type ($N=104$).}
+\label{tab:pertype}
+\begin{tabular}{lcccc}
+\toprule
+Type & $N$ & single\_shot & graph\_only & hybrid \\
+\midrule
+anomaly        & 7  & 7/7   & 7/7   & 7/7 \\
+connectivity   & 20 & 19/20 & 14/20 & 19/20 \\
+counting       & 28 & 23/28 & 18/28 & 23/28 \\
+identification & 44 & 43/44 & 37/44 & 43/44 \\
+specification  & 5  & 5/5   & 4/5   & 5/5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig-per-type-accuracy.png}
+\caption{Per-type accuracy. \code{single\_shot} and \code{hybrid} (grey, green) coincide
+everywhere; \code{graph\_only} (blue) trails on every type except anomaly.}
+\label{fig:pertype}
+\end{figure}
+
+\subsection{Cost and fusion behaviour}
+The fusion policy selected the visual verifier for \textbf{all 104 questions}
+(\code{final\_answer\_source}\,$=$\,\code{visual\_fallback}\,$\times 104$), and the hybrid
+answer equalled the single-shot answer on \textbf{$104/104$ ($100\%$)}
+(Figure~\ref{fig:fusion}). The hybrid therefore buys no accuracy over the single-shot baseline
+on this benchmark while spending $\sim$9.7$\times$ the latency ($8.99$\,s vs $0.93$\,s) and
+$2.8\times$ the VLM calls ($2.8$ vs $1.0$). Cost is essentially flat across the empty-graph
+(43) and non-empty-graph (61) questions ($\sim$2.98 vs 2.69 VLM calls; $\sim$8.9 vs 9.0\,s),
+because the spotter, connector, reasoner, and verifier all run either way; an empty graph does
+not save work, it only removes evidence.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.5\linewidth]{figures/fig-fusion-provenance.png}
+\caption{Hybrid final-answer provenance source. On this benchmark the fusion policy selects
+the visual verifier for every question.}
+\label{fig:fusion}
+\end{figure}
+
+\subsection{Structural and provenance metrics}
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Graph coverage.} Cached graphs exist for all 15 diagrams; nodes mean $6.87$
+  (range $0$--$33$), edges mean $3.33$ (range $0$--$20$). \textbf{6/15 diagrams produce an
+  empty graph} (0 nodes) --- diagrams 1, 2, 6, 11, 13, 14 --- accounting for $43/104$
+  questions (Figure~\ref{fig:cov}). These are text-labelled block/flow diagrams and some
+  schematics whose notation lies outside the spotter's controlled vocabulary
+  (Figure~\ref{fig:overlay1}).
+\item \textbf{Answer provenance.} On the 61 non-empty-graph questions the system stores a
+  typed graph and detection overlay alongside the answer; on the 43 empty-graph questions it
+  stores the explicit ``answered from full image'' provenance record. Thus $100\%$ of answers
+  carry a recorded provenance source, and $61/104$ ($59\%$) additionally carry
+  graph/detection evidence.
+\item \textbf{Graph-vs-visual agreement.} Graph-only and single-shot answers agree on
+  $72.1\%$ of questions overall, but only $59.0\%$ on the 61 non-empty-graph questions ---
+  where the graph is substantive, the two paths disagree $\sim$40\% of the time, and the
+  graph path is the less accurate of the two.
+\item \textbf{Detection quality (manual audit; partial).} No symbol-level ground truth
+  exists, so IoU precision/recall cannot be computed (\code{detection\_eval.py} documents the
+  protocol). In a small manual audit of the overlays we inspected --- diagram~1 (0
+  detections; correctly empty), diagram~5, and diagram~9 (Figure~\ref{fig:overlay9}) --- every
+  drawn detection we examined was a true positive (no false positives among audited boxes),
+  but small inline valves and a relief valve on diagram~5 were missed, indicating a recall
+  gap. This audit covers 3 diagrams and is illustrative, not a benchmark.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fig-graph-coverage.png}
+\caption{Per-diagram graph size. Zero bars mark the six diagrams whose notation lies outside
+the controlled symbol vocabulary, producing empty graphs.}
+\label{fig:cov}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/fig-overlay-diagram9.png}
+\caption{Detection overlay for diagram~9, a well-structured pressure-control P\&ID. All four
+drawn detections (globe valve, two pressure indicators, vessel/tank) are correct; this is the
+regime in which the graph evidence trail is most useful.}
+\label{fig:overlay9}
+\end{figure}
+
+\section{Analysis and Discussion}\label{sec:analysis}
+
+\subsection{What each component contributes}
+The component study gives a clear, if humbling, answer to the RQ on this benchmark. The
+\emph{full-image local VLM} is the workhorse: alone it answers $97/104$. The \emph{graph
+pipeline}, run alone, is worse ($80/104$) --- it does not improve accuracy; it removes
+evidence the image already contained. The \emph{hybrid} adds nothing to accuracy because its
+policy always defers to the visual answer. The graph's contribution is therefore not accuracy
+but \textbf{auditability}: on $61/104$ questions it yields a typed graph and detections that a
+reviewer can inspect, and on the other 43 it makes the absence of structure explicit. This is
+a defensible but narrow contribution, and we state it as such.
+
+\subsection{Error analysis}
+Full per-question detail is in \code{paper/tables/error\_analysis.md}; $27/104$ questions had
+at least one configuration wrong.
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Single-shot / hybrid (7 errors): under-counting plus a few hard label reads.}
+  Five are counting under-counts on dense diagrams --- $8\!\to\!7$, $2\!\to\!1$ ($\times2$),
+  $3\!\to\!2$, $4\!\to\!3$ --- confirming that the full-image VLM systematically
+  \emph{under}-counts repeated or small elements. The other two are hard reads: the
+  close-rung latch coil is ``U'' but the model reads the visually similar ``L'', and, asked
+  what the PIC output operates, the model returns the inlet stream instead of the globe valve.
+\item \textbf{Graph-only (24 errors):} \emph{wrong node match / graph reasoning} (11; e.g.\
+  the reasoner returned the literal ``Node 2'' instead of label ``MVC'', confused chip types
+  ``74LS107D''/``74LS08D'', or returned a line number ``P-1'' instead of ``Alcohol
+  storage''); \emph{counting via empty/partial graph} (10; with an empty graph the reasoner
+  recounts from the image, sometimes beating single-shot, sometimes not; with a populated
+  graph the node count need not equal the asked-for count); \emph{no-edge connectivity} (2);
+  and one empty-graph forced read.
+\item \textbf{All three wrong (3).} A dense DO-instrument count, the U/L latch read, and a
+  three-PCV count --- genuinely hard items where neither path helps.
+\end{itemize}
+The graph's failure modes are concentrated exactly where Section~\ref{sec:method} predicted:
+missed detections (empty/partial graphs) and missing edges (connector recall), plus
+node-matching and label-grounding slips in the reasoner. Notably, the expanded benchmark added
+items that \emph{all} configurations miss, so it is more discriminating than the original
+45-question set, in which single-shot erred only on counting.
+
+\subsection{The fusion policy and the shipped-evaluation confound}
+Two findings are about the \emph{system as shipped}, not the model. First, the fusion policy
+returns \code{True} unconditionally, so the ``hybrid'' is, on this benchmark, a single-shot
+baseline with extra logging --- confirmed by the $104/104$ visual-fallback selection. Second,
+the shipped evaluator reuses that same visual answer as the ``baseline'', so the original
+\code{results\_table.md} reported SchemaSense and baseline as identical ($44/45$ each on the
+45-question set) and could not distinguish them. Our separated harness shows what that
+comparison hides: the graph path is real and \emph{measurably weaker} ($80/104$). A genuinely
+selective policy --- e.g.\ prefer the graph answer when the graph is non-empty,
+high-confidence, and internally consistent --- is a small, local change and is the most
+promising next experiment, but on current evidence it would have to overcome a $\sim$41\%
+graph-vs-visual disagreement rate (non-empty graphs) in which the graph is usually the wrong
+one.
+
+\subsection{Cost/benefit and inspectability trade-off}
+The hybrid pays $\sim$9.7$\times$ latency and $2.8\times$ VLM calls for zero accuracy gain,
+buying only the evidence trail. Whether that trail is worth the cost depends on the use case:
+for an audited design review the per-answer graph and overlay may justify it on the
+$\sim$59\% of questions where a graph exists; for throughput-bound batch QA the single-shot
+pass dominates. We deliberately do \textbf{not} claim the system is ``interpretable''; we
+claim it emits \emph{inspectable intermediate artifacts and a recorded provenance source}, and
+we measured their coverage ($100\%$ provenance, $59\%$ graph-backed) rather than asserting
+their usefulness, which a human study would have to establish.
+
+\section{Threats to Validity}\label{sec:threats}
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Dataset size and authorship.} 104 questions over 15 diagrams, author-curated
+  (45 original + 59 image-verified additions). Although the headline finding replicated across
+  the 45- and 104-question sets, 15 diagrams is still narrow and the questions may encode the
+  authors' expectations; results do not support claims of general accuracy or robustness.
+  Per-type cells (e.g.\ specification, $n=5$) have wide intervals.
+\item \textbf{Self-judging.} The LLM judge for identification/connectivity/anomaly is the same
+  model that answers. Reported accuracy on those 71 questions is optimistically biased; we
+  mitigate by also reporting the 33 rule-graded (counting + specification) questions.
+\item \textbf{Model and decode dependence.} Results are for one quantised 8B model at
+  \code{temperature}\,$=0$. Greedy decoding in \code{llama.cpp} is near- but not fully
+  deterministic, and a different model or quantisation could change every number.
+\item \textbf{Prompt dependence.} Spotter, connector, reasoner, and judge behaviour depend on
+  hand-written prompts embedded in source; small prompt changes can move results.
+\item \textbf{Hardware dependence.} Latency is from a single unspecified machine and is
+  indicative only; VLM-call counts are the more portable cost metric.
+\item \textbf{No symbol/edge ground truth.} Detection and connectivity quality are not
+  rigorously measured; the empty-graph rate and a small manual audit are partial proxies.
+\item \textbf{Construct validity of ``inspectability.''} We measure proxies (provenance
+  source, graph coverage), not whether a human can actually debug faster; a user study is
+  future work.
+\end{itemize}
+
+\section{Conclusion}
+On a small, controlled benchmark, a fully local multi-stage VLM pipeline answers
+engineering-diagram questions about as accurately as a single-shot full-image pass while
+additionally recording an inspectable evidence trail --- detections, a typed graph, and a
+provenance record --- for the diagrams whose notation matches its symbol vocabulary. The
+study also shows the limits of the current design: on 6 of 15 diagrams the
+controlled-vocabulary spotter yields an empty graph, the ``hybrid'' fusion policy is not
+selective and reduces to the visual answer, and there is no symbol-level ground truth to
+measure detection quality. These findings support the \emph{feasibility} of provenance-aware
+local diagram QA, not its superiority, robustness, or generality.
+
+\paragraph{Practical implications.} For confidential diagrams, an 8B local VLM already answers
+many short questions; adding a graph/detection trail is cheap in VLM calls and yields audit
+value precisely on the well-structured P\&IDs where it succeeds.
+
+\paragraph{Future work.} (i) Make the fusion policy genuinely selective and measure whether a
+correct graph answer can override an incorrect visual one; (ii) annotate symbol and edge
+ground truth to report detection/connectivity precision/recall; (iii) run the no-tiling,
+no-connector, tile-size, and prompt-variant ablations; (iv) add an OCR-assisted baseline and
+a non-self judge; (v) enlarge and externally source the benchmark; (vi) a human study of the
+inspectability claim.
+
+\paragraph{Citation discipline.} Every reference is used in Section~2 to support a specific
+claim. Bibliographic details are given to author/title/venue/year granularity; please verify
+exact pages/identifiers against the originals before camera-ready.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\section{Prompts (locations and structure)}\label{app:prompts}
+Prompts are embedded in source. Verbatim text can be read at:
+\begin{itemize}[leftmargin=1.4em,itemsep=1pt]
+\item \textbf{Spotter} --- \code{src/agents/spotter.py:\_build\_prompt}: role line; canonical
+  symbol list (JSON); exact output schema; a bounding-box coordinate contract ($0$--$1000$
+  normalised, tight to the symbol body, exclude labels/lines); negative instructions (no
+  duplicates, return \code{[]} if nothing canonical).
+\item \textbf{Connector} --- \code{src/agents/connector.py:\_connection\_prompt}: the
+  $\star$-marked target node; a numbered list of candidates; ``which numbered components are
+  directly connected by a pipe/wire/line?''; an exact JSON schema.
+\item \textbf{Reasoner} --- \code{src/agents/reasoner.py:\_ask\_graph\_only} and
+  \code{\_ask\_visual\_lookup}: the compact text graph; the question; a branch to either
+  answer or request a visual lookup, with a JSON schema.
+\item \textbf{Baseline / verifier} --- \code{src/baseline.py:baseline\_answer}: ``expert
+  process engineer'', the question, and a \code{\{answer, confidence\}} JSON schema, with an
+  answer-only fallback.
+\item \textbf{Judge} --- \code{eval.py:\_llm\_grade}: grade a predicted vs gold short answer,
+  reply YES/NO, treat synonyms/abbreviations as correct.
+\end{itemize}
+
+\section{Algorithms}\label{app:algos}
+
+\noindent\textbf{Algorithm 1 --- Symbol spotting and de-duplication}
+(\code{spotter.spot\_symbols})
+\begin{lstlisting}[style=code]
+input: tile image t
+prompt model with canonical vocabulary -> raw JSON detections
+for each item: normalise type (alias map); drop if confidence < 0.3;
+               normalise bbox to percent (accept 0-1 / 0-100 / 0-1000); drop tiny boxes
+refine subset of types with OpenCV contour/Hough-circle search
+de-duplicate same-type boxes by IoU (keep higher quality)
+if empty and image has structure: re-prompt once
+return detections
+\end{lstlisting}
+
+\noindent\textbf{Algorithm 2 --- Graph construction} (\code{connector.build\_graph})
+\begin{lstlisting}[style=code]
+input: image I, detections D
+add one node per detection (type, label, abs bbox, confidence)
+for each target node v:
+    W <- expand(bbox(v), 0.6)
+    C <- {u != v : bbox(u) intersects W}
+    if C empty: continue
+    crop <- annotate(I[W], target=v(*), candidates=numbered C)
+    r <- ask_vlm_json(connection_prompt(v, C), crop)
+    for (local_id, type) in parse(r): add_edge(v, C[local_id], type)
+return graph (+ queries attempted/failed, warnings)
+\end{lstlisting}
+
+\noindent\textbf{Algorithm 3 --- Final-answer selection}
+(\code{orchestrator.\_hybrid\_answer})
+\begin{lstlisting}[style=code]
+input: graph answer a_g, image, question, type
+if not use_hybrid: return a_g
+a_v <- baseline_answer(image, question)        # == single_shot
+# current policy: should_use_visual is always True
+if a_v.answer in {"", "unknown", "none"} and a_g.answer: final <- a_g
+else: final <- a_v
+record provenance{final_answer_source, graph_weak, reason}
+return final, a_v, provenance
+\end{lstlisting}
+
+\section{Dataset schema}\label{app:schema}
+\begin{lstlisting}[style=code]
+{"id": "q01", "diagram": "1.png",
+ "question": "How many numbered water sampling locations are shown?",
+ "answer": "2", "type": "counting", "difficulty": "easy"}
+\end{lstlisting}
+
+\end{document}

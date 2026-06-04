@@ -8,3 +8,6 @@ outputs/cache/
 models/
 outputs/
 data/cache/
+.claude/
+# local experiment run logs (results JSON is kept)
+experiments/results/*.log

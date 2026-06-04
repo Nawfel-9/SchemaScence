@@ -316,6 +316,31 @@ python eval.py
 
 This runs all questions in `data/questions.json`, compares SchemaSense with the baseline, grades answers, and writes output files under `outputs/`.
 
+> **Note on the `eval.py` comparison.** In `eval.py` (and the web Comparison tab) the
+> "baseline" reuses SchemaSense's own full-image visual answer, which the hybrid selector
+> also returns as the final answer. The SchemaSense and baseline columns are therefore
+> produced by the same model call and are not a valid comparison. For a corrected,
+> separated evaluation (single-shot vs graph-only vs hybrid) with per-stage cost and
+> provenance metrics, use the research evaluation package in `experiments/` (see
+> `experiments/README.md`).
+
+## Research Paper and Rigorous Evaluation
+
+A journal-style write-up and a reproducible evaluation package are included:
+
+- `paper/paper.md` — *A Local, Inspectable Vision-Language Pipeline for Engineering
+  Diagram Question Answering*, with method, separated baselines/ablations, results,
+  error analysis, threats to validity, and references.
+- `paper/DELIVERABLES.md` — what was run, the commands, results, and open blockers.
+- `experiments/` — `dataset_stats.py`, `run_ablations.py`, `analyze_errors.py`,
+  `detection_eval.py`, `make_figures.py` (all reproducible from a command).
+
+```powershell
+conda run -n SS python experiments/dataset_stats.py
+conda run -n SS python experiments/run_ablations.py      # needs llama-server
+conda run -n SS python experiments/make_figures.py
+```
+
 ## Running Tests
 
 ```powershell

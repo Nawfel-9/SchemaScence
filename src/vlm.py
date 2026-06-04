@@ -23,6 +23,23 @@ API_KEY = os.getenv("LLAMA_CPP_API_KEY", "local-no-key")
 VLM_MODEL = os.getenv("VLM_MODEL", "local-vlm")
 VLM_TIMEOUT_SECONDS = float(os.getenv("VLM_TIMEOUT_SECONDS", "75"))
 
+# Lightweight, opt-in instrumentation. Every chat completion goes through
+# ask_vlm(), so incrementing here counts all VLM calls (including those made by
+# ask_vlm_json and its retries). This does not change model behavior; it only
+# supports reproducible per-stage VLM-call accounting in experiments.
+_VLM_CALL_COUNT = 0
+
+
+def reset_call_count() -> None:
+    """Reset the global VLM call counter to zero."""
+    global _VLM_CALL_COUNT
+    _VLM_CALL_COUNT = 0
+
+
+def get_call_count() -> int:
+    """Return the number of ask_vlm() calls since the last reset."""
+    return _VLM_CALL_COUNT
+
 
 def _prepare_image_for_transport(image: Image.Image) -> Image.Image:
     if image.mode == "RGBA" or image.mode == "LA" or (image.mode == "P" and "transparency" in image.info):
@@ -62,6 +79,9 @@ def ask_vlm(
             + "\n\nIMPORTANT: Return ONLY valid JSON. No preamble, no markdown "
             "code fences, no explanation. Start your response with { or ["
         )
+
+    global _VLM_CALL_COUNT
+    _VLM_CALL_COUNT += 1
 
     content = [{"type": "text", "text": prompt}]
     if image is not None:

@@ -1,0 +1,312 @@
+{
+  "n_questions": 104,
+  "n_diagrams": 15,
+  "questions_per_type": {
+    "counting": 28,
+    "identification": 44,
+    "connectivity": 20,
+    "specification": 5,
+    "anomaly": 7
+  },
+  "questions_per_difficulty": {
+    "easy": 58,
+    "medium": 40,
+    "hard": 6
+  },
+  "questions_per_diagram": {
+    "1.png": 7,
+    "2.png": 8,
+    "3.png": 7,
+    "4.png": 6,
+    "5.png": 7,
+    "6.png": 6,
+    "7.png": 7,
+    "8.png": 7,
+    "9.png": 7,
+    "10.png": 6,
+    "11.png": 7,
+    "12.png": 7,
+    "13.png": 7,
+    "14.png": 8,
+    "15.png": 7
+  },
+  "type_by_difficulty": {
+    "counting": {
+      "easy": 21,
+      "hard": 3,
+      "medium": 4
+    },
+    "identification": {
+      "easy": 26,
+      "medium": 18
+    },
+    "connectivity": {
+      "easy": 4,
+      "medium": 13,
+      "hard": 3
+    },
+    "specification": {
+      "medium": 3,
+      "easy": 2
+    },
+    "anomaly": {
+      "easy": 5,
+      "medium": 2
+    }
+  },
+  "image_size": {
+    "width_min": 556,
+    "width_max": 1296,
+    "height_min": 357,
+    "height_max": 836,
+    "n_needing_tiling_768": 14
+  },
+  "cache_coverage": {
+    "diagrams_with_cached_graph": 15,
+    "graph_nodes_min": 0,
+    "graph_nodes_max": 33,
+    "graph_nodes_mean": 6.87,
+    "graph_edges_min": 0,
+    "graph_edges_max": 20,
+    "graph_edges_mean": 3.33,
+    "n_empty_graphs": 6
+  },
+  "per_diagram": [
+    {
+      "diagram": "1.png",
+      "width": 819,
+      "height": 836,
+      "megapixels": 0.685,
+      "needs_tiling_768": true,
+      "ink_density": 0.0736,
+      "md5": "dd9520c286af19d0aa815e377068b83a",
+      "cached_detections": 0,
+      "cached_graph_nodes": 0,
+      "cached_graph_edges": 0,
+      "symbol_types": {}
+    },
+    {
+      "diagram": "2.png",
+      "width": 1024,
+      "height": 618,
+      "megapixels": 0.633,
+      "needs_tiling_768": true,
+      "ink_density": 0.0535,
+      "md5": "d2cc58264a2b2cf57b80cd50afa79ba5",
+      "cached_detections": 0,
+      "cached_graph_nodes": 0,
+      "cached_graph_edges": 0,
+      "symbol_types": {}
+    },
+    {
+      "diagram": "3.png",
+      "width": 805,
+      "height": 694,
+      "megapixels": 0.559,
+      "needs_tiling_768": true,
+      "ink_density": 0.0693,
+      "md5": "b0e41f1333195aaa706330170fdb39a3",
+      "cached_detections": 6,
+      "cached_graph_nodes": 6,
+      "cached_graph_edges": 5,
+      "symbol_types": {
+        "gate_valve": 3,
+        "centrifugal_pump": 3
+      }
+    },
+    {
+      "diagram": "4.png",
+      "width": 837,
+      "height": 466,
+      "megapixels": 0.39,
+      "needs_tiling_768": true,
+      "ink_density": 0.0818,
+      "md5": "b4e941028117f4005e9ad7510a67c7fb",
+      "cached_detections": 2,
+      "cached_graph_nodes": 2,
+      "cached_graph_edges": 0,
+      "symbol_types": {
+        "level_indicator": 2
+      }
+    },
+    {
+      "diagram": "5.png",
+      "width": 1019,
+      "height": 511,
+      "megapixels": 0.521,
+      "needs_tiling_768": true,
+      "ink_density": 0.0519,
+      "md5": "065961eb1034b69da377a7091a81576d",
+      "cached_detections": 10,
+      "cached_graph_nodes": 10,
+      "cached_graph_edges": 2,
+      "symbol_types": {
+        "level_indicator": 2,
+        "vessel_tank": 1,
+        "pressure_indicator": 1,
+        "motor": 1,
+        "centrifugal_pump": 1,
+        "gate_valve": 4
+      }
+    },
+    {
+      "diagram": "6.png",
+      "width": 1033,
+      "height": 706,
+      "megapixels": 0.729,
+      "needs_tiling_768": true,
+      "ink_density": 0.0931,
+      "md5": "816deab4ddede8a2399dd0a65aa68dbf",
+      "cached_detections": 0,
+      "cached_graph_nodes": 0,
+      "cached_graph_edges": 0,
+      "symbol_types": {}
+    },
+    {
+      "diagram": "7.png",
+      "width": 556,
+      "height": 358,
+      "megapixels": 0.199,
+      "needs_tiling_768": false,
+      "ink_density": 0.0464,
+      "md5": "b980c0a47a2ac05455b3e5b5f4a15545",
+      "cached_detections": 2,
+      "cached_graph_nodes": 2,
+      "cached_graph_edges": 0,
+      "symbol_types": {
+        "flow_meter": 1,
+        "control_valve": 1
+      }
+    },
+    {
+      "diagram": "8.png",
+      "width": 793,
+      "height": 614,
+      "megapixels": 0.487,
+      "needs_tiling_768": true,
+      "ink_density": 0.0608,
+      "md5": "40bc7ea515cdc572cf2a3fa8d5fbe89f",
+      "cached_detections": 29,
+      "cached_graph_nodes": 29,
+      "cached_graph_edges": 20,
+      "symbol_types": {
+        "flow_controller": 11,
+        "pressure_controller": 1,
+        "flow_meter": 9,
+        "check_valve": 4,
+        "safety_relief_valve": 1,
+        "vessel_tank": 3
+      }
+    },
+    {
+      "diagram": "9.png",
+      "width": 794,
+      "height": 357,
+      "megapixels": 0.283,
+      "needs_tiling_768": true,
+      "ink_density": 0.0456,
+      "md5": "90999f88c58447f2b57df7597bb82bbd",
+      "cached_detections": 4,
+      "cached_graph_nodes": 4,
+      "cached_graph_edges": 1,
+      "symbol_types": {
+        "pressure_indicator": 2,
+        "vessel_tank": 1,
+        "globe_valve": 1
+      }
+    },
+    {
+      "diagram": "10.png",
+      "width": 827,
+      "height": 419,
+      "megapixels": 0.347,
+      "needs_tiling_768": true,
+      "ink_density": 0.0397,
+      "md5": "20db73cf0e1cb311011e81f8164d15c2",
+      "cached_detections": 7,
+      "cached_graph_nodes": 7,
+      "cached_graph_edges": 3,
+      "symbol_types": {
+        "pressure_indicator": 5,
+        "control_valve": 2
+      }
+    },
+    {
+      "diagram": "11.png",
+      "width": 1000,
+      "height": 531,
+      "megapixels": 0.531,
+      "needs_tiling_768": true,
+      "ink_density": 0.0388,
+      "md5": "4c1ef3f406f380555fd7a3da2af0d0ae",
+      "cached_detections": 0,
+      "cached_graph_nodes": 0,
+      "cached_graph_edges": 0,
+      "symbol_types": {}
+    },
+    {
+      "diagram": "12.png",
+      "width": 1296,
+      "height": 832,
+      "megapixels": 1.078,
+      "needs_tiling_768": true,
+      "ink_density": 0.0649,
+      "md5": "414fab71420843dc882b8e6a55ee9c04",
+      "cached_detections": 33,
+      "cached_graph_nodes": 33,
+      "cached_graph_edges": 18,
+      "symbol_types": {
+        "pressure_indicator": 6,
+        "heat_exchanger": 1,
+        "vessel_tank": 3,
+        "centrifugal_pump": 4,
+        "gate_valve": 6,
+        "column_tower": 1,
+        "flow_meter": 3,
+        "temperature_indicator": 8,
+        "flow_controller": 1
+      }
+    },
+    {
+      "diagram": "13.png",
+      "width": 883,
+      "height": 776,
+      "megapixels": 0.685,
+      "needs_tiling_768": true,
+      "ink_density": 0.0622,
+      "md5": "a3d73999e7e37c7cad5e7ef58ac35f54",
+      "cached_detections": 0,
+      "cached_graph_nodes": 0,
+      "cached_graph_edges": 0,
+      "symbol_types": {}
+    },
+    {
+      "diagram": "14.png",
+      "width": 900,
+      "height": 636,
+      "megapixels": 0.572,
+      "needs_tiling_768": true,
+      "ink_density": 0.0241,
+      "md5": "a1fbc5592ed3b8f182be226c8db7af33",
+      "cached_detections": 0,
+      "cached_graph_nodes": 0,
+      "cached_graph_edges": 0,
+      "symbol_types": {}
+    },
+    {
+      "diagram": "15.png",
+      "width": 1079,
+      "height": 682,
+      "megapixels": 0.736,
+      "needs_tiling_768": true,
+      "ink_density": 0.0259,
+      "md5": "2d5c1d563750d4cb34503bd5a1ebd436",
+      "cached_detections": 10,
+      "cached_graph_nodes": 10,
+      "cached_graph_edges": 1,
+      "symbol_types": {
+        "gate_valve": 10
+      }
+    }
+  ]
+}

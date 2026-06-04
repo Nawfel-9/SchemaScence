@@ -358,5 +358,477 @@
     "answer": "no",
     "type": "anomaly",
     "difficulty": "easy"
+  },
+  {
+    "id": "q46",
+    "diagram": "1.png",
+    "question": "What unit process directly follows the oxidizing filter?",
+    "answer": "IX filter",
+    "type": "connectivity",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q47",
+    "diagram": "1.png",
+    "question": "What regeneration chemical is added to the IX filter?",
+    "answer": "KCl",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q48",
+    "diagram": "1.png",
+    "question": "What tank branches off to the left near the pressure tank?",
+    "answer": "Septic tank",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q49",
+    "diagram": "1.png",
+    "question": "What process stage comes immediately after disinfection?",
+    "answer": "Distribution system",
+    "type": "connectivity",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q50",
+    "diagram": "2.png",
+    "question": "How many centrifugal pumps are labeled?",
+    "answer": "2",
+    "type": "counting",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q51",
+    "diagram": "2.png",
+    "question": "What is the inlet stream labeled at the left?",
+    "answer": "Influent",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q52",
+    "diagram": "2.png",
+    "question": "What tank is shown at the lower left?",
+    "answer": "Backwash tank",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q53",
+    "diagram": "2.png",
+    "question": "How many 'Filter to Waste' outlets are labeled at the bottom?",
+    "answer": "2",
+    "type": "counting",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q54",
+    "diagram": "2.png",
+    "question": "Is the treated water outlet label missing on the right side?",
+    "answer": "no",
+    "type": "anomaly",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q55",
+    "diagram": "3.png",
+    "question": "What controller label is inside the right remote station?",
+    "answer": "RTU",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q56",
+    "diagram": "3.png",
+    "question": "How many field sensors are shown in the left remote station?",
+    "answer": "3",
+    "type": "counting",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q57",
+    "diagram": "3.png",
+    "question": "What end-user device is shown in the Remote Access block?",
+    "answer": "Computer",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q58",
+    "diagram": "3.png",
+    "question": "How many modems are shown in the diagram?",
+    "answer": "4",
+    "type": "counting",
+    "difficulty": "hard"
+  },
+  {
+    "id": "q59",
+    "diagram": "4.png",
+    "question": "What latch-type coil letter is on the close-control rung?",
+    "answer": "U",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q60",
+    "diagram": "4.png",
+    "question": "Which contact is in parallel with Valve.HmiClose?",
+    "answer": "Valve.AutoClose",
+    "type": "connectivity",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q61",
+    "diagram": "4.png",
+    "question": "What state of Valve.Interlocks appears on the lower branch of the close rung?",
+    "answer": "NOT ZERO",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q62",
+    "diagram": "5.png",
+    "question": "What is the tag of the main vessel/tank?",
+    "answer": "T001",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q63",
+    "diagram": "5.png",
+    "question": "What is the pump tag on the discharge line?",
+    "answer": "P001",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q64",
+    "diagram": "5.png",
+    "question": "How many level indicators (L) are shown on the tank?",
+    "answer": "2",
+    "type": "counting",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q65",
+    "diagram": "5.png",
+    "question": "According to the legend, what does the letter M stand for?",
+    "answer": "Motor or Manway",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q66",
+    "diagram": "6.png",
+    "question": "What rotating equipment is shown to the right of the RHX exchanger?",
+    "answer": "Turbine",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q67",
+    "diagram": "6.png",
+    "question": "What storage vessel is labeled at the bottom center?",
+    "answer": "LOX storage",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q68",
+    "diagram": "6.png",
+    "question": "What process is labeled in the lower-left box?",
+    "answer": "Vaporization",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q69",
+    "diagram": "7.png",
+    "question": "What is the controlled variable in this loop?",
+    "answer": "Flow rate",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q70",
+    "diagram": "7.png",
+    "question": "What is the manipulated variable in this loop?",
+    "answer": "Valve position",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q71",
+    "diagram": "7.png",
+    "question": "What component does the actuator operate?",
+    "answer": "Control valve",
+    "type": "connectivity",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q72",
+    "diagram": "7.png",
+    "question": "Is a temperature sensor shown in this flow control loop?",
+    "answer": "no",
+    "type": "anomaly",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q73",
+    "diagram": "8.png",
+    "question": "What controller tag is shown inside the 'Typical of 3' box?",
+    "answer": "FIC",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q74",
+    "diagram": "8.png",
+    "question": "How many flow elements (FE) are shown?",
+    "answer": "3",
+    "type": "counting",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q75",
+    "diagram": "8.png",
+    "question": "How many ZT valve-position transmitters are shown?",
+    "answer": "3",
+    "type": "counting",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q76",
+    "diagram": "8.png",
+    "question": "What valve does the master valve controller (MVC) operate?",
+    "answer": "MOV",
+    "type": "connectivity",
+    "difficulty": "hard"
+  },
+  {
+    "id": "q77",
+    "diagram": "9.png",
+    "question": "What is the inlet stream on the left side?",
+    "answer": "Unregulated air supply",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q78",
+    "diagram": "9.png",
+    "question": "What is the outlet stream on the right side?",
+    "answer": "Regulated air supply",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q79",
+    "diagram": "9.png",
+    "question": "What does the PIC output signal operate?",
+    "answer": "Globe valve",
+    "type": "connectivity",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q80",
+    "diagram": "9.png",
+    "question": "Is a flow meter shown in this pressure control loop?",
+    "answer": "no",
+    "type": "anomaly",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q81",
+    "diagram": "10.png",
+    "question": "What instrument tag at the basin is the DO sensor?",
+    "answer": "AE",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q82",
+    "diagram": "10.png",
+    "question": "What instrument tag at the basin is the DO transmitter?",
+    "answer": "AT",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q83",
+    "diagram": "10.png",
+    "question": "What does the AIC controller output operate?",
+    "answer": "Control valve",
+    "type": "connectivity",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q84",
+    "diagram": "11.png",
+    "question": "How many 74LS08D AND gate blocks are shown?",
+    "answer": "2",
+    "type": "counting",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q85",
+    "diagram": "11.png",
+    "question": "What is the reference designator of the seven-segment display?",
+    "answer": "U1",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q86",
+    "diagram": "11.png",
+    "question": "What part number is printed on the AND gates?",
+    "answer": "74LS08D",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q87",
+    "diagram": "11.png",
+    "question": "How many seven-segment displays are shown?",
+    "answer": "1",
+    "type": "counting",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q88",
+    "diagram": "12.png",
+    "question": "What storage vessel feeds the alcohol pump at the upper left?",
+    "answer": "Alcohol storage",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q89",
+    "diagram": "12.png",
+    "question": "What heater is shown on the right side of the diagram?",
+    "answer": "Circulating oil heater",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q90",
+    "diagram": "12.png",
+    "question": "How many PCV pressure control valves are labeled?",
+    "answer": "3",
+    "type": "counting",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q91",
+    "diagram": "12.png",
+    "question": "Where does the line at the top left discharge to?",
+    "answer": "To flame",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q92",
+    "diagram": "13.png",
+    "question": "What unit at the top left has fans on top?",
+    "answer": "Cooling tower",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q93",
+    "diagram": "13.png",
+    "question": "What tank stores the feed at the left?",
+    "answer": "Feed tank",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q94",
+    "diagram": "13.png",
+    "question": "What vessel collects the bottoms product at the lower left?",
+    "answer": "Bottoms tank",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q95",
+    "diagram": "13.png",
+    "question": "What unit does the furnace feed?",
+    "answer": "Column",
+    "type": "connectivity",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q96",
+    "diagram": "14.png",
+    "question": "How many capacitors labeled C1 through C5 are shown?",
+    "answer": "5",
+    "type": "counting",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q97",
+    "diagram": "14.png",
+    "question": "How many resistors labeled R1 through R8 are shown?",
+    "answer": "8",
+    "type": "counting",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q98",
+    "diagram": "14.png",
+    "question": "What is the resistance value of R1?",
+    "answer": "22K",
+    "type": "specification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q99",
+    "diagram": "14.png",
+    "question": "What is the resistance value of R5?",
+    "answer": "100K",
+    "type": "specification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q100",
+    "diagram": "14.png",
+    "question": "How many IC gate sections (ICIA to ICID) are shown?",
+    "answer": "4",
+    "type": "counting",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q101",
+    "diagram": "15.png",
+    "question": "What rotating equipment is at the center of this diagram?",
+    "answer": "Centrifugal pump",
+    "type": "identification",
+    "difficulty": "easy"
+  },
+  {
+    "id": "q102",
+    "diagram": "15.png",
+    "question": "What controller tag receives the flow signal on the recycle line?",
+    "answer": "FIC",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q103",
+    "diagram": "15.png",
+    "question": "What differential pressure gauge is shown across the pump suction?",
+    "answer": "PDG",
+    "type": "identification",
+    "difficulty": "medium"
+  },
+  {
+    "id": "q104",
+    "diagram": "15.png",
+    "question": "Where does the minimum recycle line return to?",
+    "answer": "Suction vessel",
+    "type": "connectivity",
+    "difficulty": "medium"
   }
 ]
