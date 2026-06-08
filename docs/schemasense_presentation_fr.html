@@ -1379,12 +1379,12 @@
     <section class="slide" data-screen-label="13 Résultats">
       <div>
         <div class="meta-row"><span class="num">12</span><span class="kicker">Résultats</span><span class="meta-rule"></span></div>
-        <h2>Le graphe ajoute des preuves, pas de l'accuracy.</h2>
+        <h2>La baseline est forte ; la valeur est ailleurs.</h2>
         <ul>
           <li>Single-shot et hybrid sont ex æquo à <strong>97 / 104</strong> (93.3%).</li>
           <li>Graph-only est clairement plus faible : <strong>80 / 104</strong> (76.9%).</li>
           <li>Hybrid choisit la réponse visuelle sur <strong>les 104</strong> &mdash; donc il égale single-shot avec ~10&#215; de latence et 2.8&#215; appels VLM.</li>
-          <li>Le même ordre est répliqué sur l'ancien ensemble de 45 questions.</li>
+          <li>Le résultat honnête : SchemaSense n'améliore pas l'accuracy brute ici ; il transforme une réponse opaque en preuve inspectable.</li>
         </ul>
         <p class="note">Sous-ensemble noté par règles (comptage + spécification, n=33), sans biais : 28/33 vs 22/33 vs 28/33.</p>
       </div>
@@ -1448,10 +1448,80 @@
       </div>
     </section>
 
-    <!-- ============ 14 WHAT THE GRAPH ADDS ============ -->
-    <section class="slide" data-screen-label="14 Analyse">
+    <!-- ============ 14 ADDED VALUE VS BASELINE ============ -->
+    <section class="slide" data-screen-label="14 Valeur ajoutée">
       <div>
-        <div class="meta-row"><span class="num">13</span><span class="kicker">Ce que le graphe apporte</span><span class="meta-rule"></span></div>
+        <div class="meta-row"><span class="num">13</span><span class="kicker">Valeur ajoutée vs baseline</span><span class="meta-rule"></span></div>
+        <h2>Pas seulement répondre : rendre la réponse défendable.</h2>
+        <ul>
+          <li><strong>Baseline :</strong> une réponse courte, rapide, mais sans détections, graphe, timing par étape ni source de décision.</li>
+          <li><strong>SchemaSense :</strong> la même réponse finale peut être accompagnée d'artefacts vérifiables et d'une provenance complète.</li>
+          <li><strong>Diagnostic :</strong> les erreurs sont classées : lecture visuelle, graphe vide, mauvais match de nœud, edge manquant.</li>
+          <li><strong>Potentiel réel :</strong> q16, q25 et q100 montrent des cas où graph-only compte juste quand single-shot sous-compte.</li>
+        </ul>
+        <p class="note">Donc l'apport défendable aujourd'hui est l'<strong>inspectabilité</strong> et la <strong>diagnosticabilité</strong>. L'étape suivante est une fusion sélective qui exploite les cas où le graphe bat le visuel.</p>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Base model</span><span class="dotline"></span><span>SchemaSense</span></div>
+          <svg viewBox="0 0 720 380" role="img" aria-label="Valeur ajoutée par rapport au modèle de base">
+            <defs>
+              <marker id="arrow-v" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <g font-family="Helvetica,Arial,sans-serif">
+              <text x="40" y="40" class="s-cap">même question · même image</text>
+              <rect x="36" y="58" width="286" height="266" rx="10" class="s-box"/>
+              <rect x="398" y="58" width="286" height="266" rx="10" class="s-box-soft"/>
+
+              <text x="62" y="88" class="s-label">Baseline single-shot</text>
+              <text x="424" y="88" class="s-label">SchemaSense</text>
+              <text x="62" y="112" class="s-small">Qwen3-VL full-image</text>
+              <text x="424" y="112" class="s-small">Qwen3-VL + pipeline inspectable</text>
+
+              <g transform="translate(62 146)">
+                <circle cx="0" cy="0" r="7" fill="#2f7355"/>
+                <text x="18" y="4" class="s-label-sm">Réponse courte</text>
+                <circle cx="0" cy="36" r="7" fill="#a83727"/>
+                <text x="18" y="40" class="s-label-sm">Pas de graphe</text>
+                <circle cx="0" cy="72" r="7" fill="#a83727"/>
+                <text x="18" y="76" class="s-label-sm">Pas de bbox / symboles</text>
+                <circle cx="0" cy="108" r="7" fill="#a83727"/>
+                <text x="18" y="112" class="s-label-sm">Erreur opaque</text>
+                <circle cx="0" cy="144" r="7" fill="#a83727"/>
+                <text x="18" y="148" class="s-label-sm">Pas de coût par étape</text>
+              </g>
+
+              <g transform="translate(424 146)">
+                <circle cx="0" cy="0" r="7" fill="#2f7355"/>
+                <text x="18" y="4" class="s-label-sm">Réponse courte</text>
+                <circle cx="0" cy="36" r="7" fill="#2f7355"/>
+                <text x="18" y="40" class="s-label-sm">Graph nodes / edges</text>
+                <circle cx="0" cy="72" r="7" fill="#2f7355"/>
+                <text x="18" y="76" class="s-label-sm">Détections + overlays</text>
+                <circle cx="0" cy="108" r="7" fill="#2f7355"/>
+                <text x="18" y="112" class="s-label-sm">Source finale enregistrée</text>
+                <circle cx="0" cy="144" r="7" fill="#2f7355"/>
+                <text x="18" y="148" class="s-label-sm">Timing + appels VLM</text>
+              </g>
+
+              <path d="M322 190 H398" stroke="#1a2540" stroke-width="1.6" marker-end="url(#arrow-v)" fill="none"/>
+              <text x="360" y="178" text-anchor="middle" class="s-cap">+ preuves</text>
+              <text x="360" y="212" text-anchor="middle" class="s-cap">+ audit</text>
+
+              <g transform="translate(62 342)">
+                <rect x="0" y="-18" width="560" height="34" rx="7" fill="none" stroke="#c9c0a8" stroke-width="1.2" stroke-dasharray="3 3"/>
+                <text x="16" y="4" class="s-small">Message honnête : accuracy = baseline, mais observabilité, traçabilité et potentiel de fusion sélective.</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 15 WHAT THE GRAPH ADDS ============ -->
+    <section class="slide" data-screen-label="15 Analyse">
+      <div>
+        <div class="meta-row"><span class="num">14</span><span class="kicker">Ce que le graphe apporte</span><span class="meta-rule"></span></div>
         <h2>Des preuves auditables sur des diagrammes bien structurés.</h2>
         <ul>
           <li><strong>100%</strong> des réponses portent une source de provenance enregistrée.</li>
@@ -1500,10 +1570,10 @@
       </div>
     </section>
 
-    <!-- ============ 15 THREATS / HONEST SCOPE ============ -->
-    <section class="slide" data-screen-label="15 Menaces">
+    <!-- ============ 16 THREATS / HONEST SCOPE ============ -->
+    <section class="slide" data-screen-label="16 Menaces">
       <div>
-        <div class="meta-row"><span class="num">14</span><span class="kicker">Menaces à la validité</span><span class="meta-rule"></span></div>
+        <div class="meta-row"><span class="num">15</span><span class="kicker">Menaces à la validité</span><span class="meta-rule"></span></div>
         <h2>Ce que l'on peut &mdash; ou non &mdash; affirmer.</h2>
         <ul>
           <li><strong>Petit dataset :</strong> 104 questions sur 15 diagrammes, sélectionnés par les auteurs.</li>
@@ -1577,12 +1647,12 @@
       </div>
     </section>
 
-    <!-- ============ 16 CLOSING ============ -->
-    <section class="slide single" data-screen-label="16 Clôture">
+    <!-- ============ 17 CLOSING ============ -->
+    <section class="slide single" data-screen-label="17 Clôture">
       <div class="hero">
-        <div class="meta-row"><span class="num">15</span><span class="kicker">Clôture</span><span class="meta-rule"></span></div>
+        <div class="meta-row"><span class="num">16</span><span class="kicker">Clôture</span><span class="meta-rule"></span></div>
         <h2>Un pipeline diagram-QA local avec provenance &mdash; évalué honnêtement.</h2>
-        <p class="lede">Une baseline locale solide répond à la plupart des questions ; SchemaSense l'égale et ajoute une trace de preuves inspectable, avec un bilan clair de ce que le graphe ajoute ou non.</p>
+        <p class="lede">Une baseline locale solide répond à la plupart des questions ; SchemaSense l'égale en accuracy et ajoute ce qui manque au modèle seul : preuves, provenance et diagnostic.</p>
         <ul>
           <li>Inférence locale avec un Qwen3-VL quantisé via llama.cpp.</li>
           <li>Détections, graphe typé et source de réponse enregistrée à chaque exécution.</li>
@@ -1620,7 +1690,7 @@
         Suiv
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2 L9 6 L4.5 10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <span id="count">01 / 16</span>
+      <span id="count">01 / 17</span>
     </div>
     <div class="dots" id="dots" aria-label="Points des slides"></div>
   </footer>
