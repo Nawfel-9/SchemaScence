@@ -1,0 +1,1829 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SchemaSense — QA locale et inspectable sur diagrammes</title>
+<style>
+  :root{
+    --bg:#f3eee2;
+    --paper:#fbf8f1;
+    --soft:#ece5d4;
+    --softer:#f6f1e3;
+    --ink:#171c25;
+    --ink-2:#2a2f3a;
+    --muted:#6d6960;
+    --faint:#a6a092;
+    --rule:#d9d1bd;
+    --rule-2:#c9c0a8;
+    --accent:#1a2540;
+    --c-blue:#2b5fb0;
+    --c-green:#2f7355;
+    --c-amber:#b9762a;
+    --c-purple:#6157a8;
+    --c-red:#a83727;
+    --shadow-1:0 1px 0 rgba(23,28,37,.04), 0 22px 60px -28px rgba(23,28,37,.22);
+    --shadow-2:0 1px 0 rgba(23,28,37,.05), 0 30px 80px -30px rgba(23,28,37,.28);
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,"Times New Roman",serif;
+    --sans:"Helvetica Neue",Helvetica,Arial,sans-serif;
+    --mono:"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    min-height:100vh;
+    overflow:hidden;
+    color:var(--ink);
+    background:
+      radial-gradient(1200px 700px at 8% 0%, rgba(43,95,176,.06), transparent 60%),
+      radial-gradient(1000px 600px at 92% 100%, rgba(185,118,42,.07), transparent 60%),
+      linear-gradient(180deg,#f7f3e6 0%, var(--bg) 70%);
+    font-family:var(--serif);
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+
+  /* ---------- Deck shell ---------- */
+  .deck{
+    height:100vh;
+    display:grid;
+    grid-template-rows:auto 1fr auto;
+    padding:1.1rem clamp(1rem,3vw,2.4rem) 1.2rem;
+    gap:1rem;
+  }
+
+  header,footer{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:1rem;
+    font-family:var(--sans);
+    color:var(--muted);
+    font-size:.78rem;
+    letter-spacing:.02em;
+  }
+
+  .brand{
+    display:flex;align-items:center;gap:.7rem;color:var(--ink);
+  }
+  .brand-mark{
+    width:22px;height:22px;border-radius:6px;
+    background:
+      conic-gradient(from 210deg at 50% 50%, var(--accent) 0 25%, var(--c-blue) 25% 50%, var(--c-green) 50% 75%, var(--c-amber) 75% 100%);
+    box-shadow:inset 0 0 0 2px var(--paper), 0 0 0 1px var(--rule);
+  }
+  .brand strong{
+    font-family:var(--serif);
+    font-size:1.12rem;
+    letter-spacing:.005em;
+    font-weight:600;
+  }
+  .brand .tag{
+    font-family:var(--sans);
+    color:var(--muted);
+    font-size:.74rem;
+    text-transform:uppercase;
+    letter-spacing:.16em;
+    padding-left:.7rem;
+    margin-left:.1rem;
+    border-left:1px solid var(--rule);
+  }
+
+  .progress{
+    position:relative;width:min(28rem,42vw);height:2px;background:var(--rule);overflow:hidden;border-radius:2px;
+  }
+  .progress span{display:block;height:100%;width:0;background:var(--accent);transition:width .35s cubic-bezier(.5,.1,.2,1)}
+
+  /* ---------- Stage ---------- */
+  main{
+    position:relative;
+    display:grid;
+    place-items:center;
+    min-height:0;
+  }
+
+  .slide{
+    position:absolute;inset:0;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(20rem,1.15fr);
+    column-gap:clamp(1.5rem,3.6vw,3.4rem);
+    align-items:center;
+    padding:clamp(1.6rem,3.4vw,3rem) clamp(1.8rem,3.8vw,3.4rem);
+    background:linear-gradient(180deg, rgba(255,253,247,.96), rgba(251,247,236,.96));
+    border:1px solid var(--rule);
+    border-radius:10px;
+    box-shadow:var(--shadow-2);
+    opacity:0;
+    pointer-events:none;
+    transform:translateY(.6rem);
+    transition:opacity .35s ease, transform .35s ease;
+    overflow:hidden;
+  }
+  .slide::before{
+    /* subtle paper grain */
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:
+      radial-gradient(rgba(23,28,37,.025) 1px, transparent 1px);
+    background-size:3px 3px;
+    mix-blend-mode:multiply;
+    opacity:.55;
+  }
+  .slide::after{
+    /* edge vignette */
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg, rgba(255,255,255,.5), transparent 18%, transparent 82%, rgba(217,209,189,.18));
+  }
+  .slide.active{opacity:1;pointer-events:auto;transform:translateY(0)}
+  .slide.single{
+    grid-template-columns:1fr;place-items:center;text-align:center;
+  }
+  .slide.single .meta-row{justify-content:center}
+  .slide.single ul{margin-left:auto;margin-right:auto;text-align:left}
+
+  /* ---------- Slide content ---------- */
+  .meta-row{
+    display:flex;align-items:center;gap:.85rem;margin-bottom:1.2rem;
+    font-family:var(--sans);
+  }
+  .num{
+    font-family:var(--mono);
+    color:var(--muted);
+    font-size:.72rem;
+    letter-spacing:.06em;
+  }
+  .kicker{
+    font-family:var(--sans);
+    font-size:.7rem;
+    font-weight:700;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    color:var(--ink-2);
+    padding:.32rem .6rem;
+    background:var(--softer);
+    border:1px solid var(--rule);
+    border-radius:999px;
+  }
+  .meta-rule{flex:1;height:1px;background:linear-gradient(90deg,var(--rule),transparent)}
+
+  h1,h2{margin:0;color:var(--ink);font-weight:600;letter-spacing:-.018em}
+  h1{font-family:var(--serif);font-size:clamp(2.6rem,6.6vw,5.6rem);line-height:.98}
+  h2{font-family:var(--serif);font-size:clamp(1.85rem,3.6vw,3.1rem);line-height:1.04;max-width:22ch;text-wrap:balance}
+  .slide.single h2{max-width:26ch;margin-left:auto;margin-right:auto}
+
+  .subtitle{
+    margin-top:1.05rem;
+    color:var(--ink-2);
+    font-size:clamp(1.02rem,1.5vw,1.3rem);
+    line-height:1.45;
+    max-width:42rem;
+    text-wrap:pretty;
+  }
+  .slide.single .subtitle{margin-left:auto;margin-right:auto}
+
+  ul{margin:1.2rem 0 0;padding:0;list-style:none;display:grid;gap:.6rem;max-width:38rem}
+  li{
+    position:relative;padding-left:1.4rem;color:var(--ink-2);
+    font-size:clamp(.98rem,1.32vw,1.12rem);line-height:1.5;
+    font-family:var(--serif);
+    text-wrap:pretty;
+  }
+  li::before{
+    content:"";position:absolute;left:.05rem;top:.65em;
+    width:.55rem;height:1px;background:var(--accent);
+  }
+  li strong{color:var(--ink);font-weight:600;font-family:var(--sans);font-size:.92em;letter-spacing:.005em}
+
+  .note{
+    margin-top:1.3rem;padding:.7rem .95rem;
+    border-left:2px solid var(--rule-2);
+    background:rgba(236,229,212,.45);
+    color:var(--muted);
+    font-size:.98rem;line-height:1.5;
+    font-family:var(--serif);
+    max-width:38rem;border-radius:0 6px 6px 0;
+  }
+  .note .mono{font-family:var(--mono);font-size:.85em;color:var(--ink-2);background:var(--paper);padding:.05em .35em;border-radius:3px;border:1px solid var(--rule)}
+
+  /* ---------- Visual column ---------- */
+  .visual{
+    position:relative;width:100%;min-height:0;
+    display:grid;place-items:center;
+    padding:.25rem;
+  }
+  .visual-frame{
+    position:relative;width:100%;
+    background:
+      linear-gradient(180deg, rgba(255,253,247,.7), rgba(246,241,227,.65));
+    border:1px solid var(--rule);
+    border-radius:10px;
+    padding:1rem clamp(.8rem,1.6vw,1.4rem) 1.1rem;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .visual-frame::before{
+    content:"";position:absolute;left:1rem;top:.7rem;
+    width:18px;height:1px;background:var(--rule-2);
+  }
+  .visual-frame::after{
+    content:"";position:absolute;right:1rem;bottom:.7rem;
+    width:18px;height:1px;background:var(--rule-2);
+  }
+  .visual-cap{
+    display:flex;align-items:center;justify-content:space-between;
+    font-family:var(--sans);
+    font-size:.66rem;letter-spacing:.16em;text-transform:uppercase;
+    color:var(--muted);margin-bottom:.45rem;
+  }
+  .visual-cap .dotline{flex:1;height:1px;margin:0 .7rem;background-image:linear-gradient(90deg,var(--rule-2) 50%, transparent 0);background-size:6px 1px;background-repeat:repeat-x}
+
+  svg{width:100%;height:auto;max-height:62vh;display:block;overflow:visible}
+
+  /* SVG primitives */
+  .s-box{fill:var(--paper);stroke:var(--rule-2);stroke-width:1.4}
+  .s-box-soft{fill:var(--softer);stroke:var(--rule-2);stroke-width:1.4}
+  .s-box-ink{fill:var(--accent);stroke:var(--accent)}
+  .s-line{stroke:var(--ink-2);stroke-width:1.6;fill:none}
+  .s-rule{stroke:var(--rule-2);stroke-width:1.2;fill:none}
+  .s-label{font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)}
+  .s-label-sm{font-family:var(--sans);font-size:11px;font-weight:600;fill:var(--ink-2)}
+  .s-cap{font-family:var(--sans);font-size:10px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;fill:var(--muted)}
+  .s-small{font-family:var(--sans);font-size:11px;fill:var(--muted)}
+  .s-mono{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+  .s-num{font-family:var(--mono);font-size:10px;fill:var(--faint);letter-spacing:.08em}
+  .s-display{font-family:var(--serif);font-weight:600;fill:var(--ink)}
+  .s-good{fill:var(--c-green)}
+  .s-bad{fill:var(--c-red)}
+
+  .flow{stroke:var(--accent);stroke-width:1.6;fill:none;marker-end:url(#arrow);stroke-linecap:round}
+  .flow-soft{stroke:var(--rule-2);stroke-width:1.4;fill:none;stroke-dasharray:3 3}
+  .flow-dash{stroke:var(--accent);stroke-width:1.6;fill:none;stroke-dasharray:5 5;marker-end:url(#arrow)}
+  .flow-red{stroke:var(--c-red);stroke-width:1.6;fill:none;stroke-dasharray:5 4;marker-end:url(#arrow-r)}
+
+  .active .anim-dash{animation:dashFlow 2.2s linear infinite}
+  .active .delay-1{animation-delay:.1s}
+  .active .delay-2{animation-delay:.25s}
+  .active .delay-3{animation-delay:.4s}
+  .active .delay-4{animation-delay:.55s}
+  .active .delay-5{animation-delay:.7s}
+  .active .pulse{animation:nodePulse 2.8s ease-in-out infinite;transform-origin:center}
+  .active .breath{animation:breath 4s ease-in-out infinite}
+  .active .orbit{animation:orbit 16s linear infinite}
+  .active .scan{animation:scan 4.5s ease-in-out infinite}
+  .active .bar-grow{animation:barGrow 3.4s ease-in-out infinite;transform-origin:left center}
+  .active .loader-bar{animation:loaderRun 2.4s cubic-bezier(.55,.1,.25,1) infinite;transform-origin:left center}
+  .active .loader-bar.delay-1{animation-delay:.4s}
+  .active .loader-bar.delay-2{animation-delay:.8s}
+  .active .packet{animation:packet 3.6s ease-in-out infinite}
+  .active .glow{animation:glow 3s ease-in-out infinite}
+  .active .blink{animation:blink 2.4s ease-in-out infinite}
+
+  @keyframes dashFlow{to{stroke-dashoffset:-40}}
+  @keyframes nodePulse{0%,100%{opacity:1}50%{opacity:.55}}
+  @keyframes breath{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
+  @keyframes orbit{to{transform:rotate(360deg)}}
+  @keyframes scan{0%,100%{opacity:0;transform:translateX(0)}40%{opacity:.35}50%{opacity:.35;transform:translateX(0)}90%{opacity:0;transform:translateX(330px)}}
+  @keyframes barGrow{0%,100%{transform:scaleX(.5)}50%{transform:scaleX(1)}}
+  @keyframes loaderRun{
+    0%{transform:scaleX(0)}
+    80%,100%{transform:scaleX(1)}
+  }
+  @keyframes packet{0%,100%{opacity:.2;offset-distance:0%}50%{opacity:1;offset-distance:100%}}
+  @keyframes glow{0%,100%{opacity:.5}50%{opacity:1}}
+  @keyframes blink{0%,100%{opacity:.35}50%{opacity:1}}
+
+  /* ---------- Title slide composition ---------- */
+  .hero{
+    width:100%;max-width:62rem;display:grid;
+    grid-template-columns:1fr;gap:1.8rem;
+    align-items:center;
+  }
+  .hero-eye{
+    display:flex;justify-content:center;margin-bottom:.4rem;
+  }
+  .hero-eye svg{width:min(420px,42vw);max-height:240px}
+  .hero h1{text-align:center;font-size:clamp(3rem,8vw,6.4rem)}
+  .hero .lede{
+    text-align:center;color:var(--ink-2);
+    font-size:clamp(1.1rem,1.8vw,1.4rem);
+    max-width:42rem;margin:0 auto;line-height:1.45;
+    text-wrap:balance;
+  }
+  .meta-grid{
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:.8rem;max-width:46rem;margin:1.4rem auto 0;
+  }
+  .meta-card{
+    text-align:left;padding:.95rem 1rem;background:rgba(251,247,236,.85);
+    border:1px solid var(--rule);border-radius:8px;
+  }
+  .meta-card .cap{
+    font-family:var(--sans);font-size:.62rem;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);
+  }
+  .meta-card .val{
+    font-family:var(--serif);font-size:1.2rem;font-weight:600;color:var(--ink);
+    margin-top:.2rem;
+  }
+  .meta-card .sub{
+    font-family:var(--sans);font-size:.78rem;color:var(--muted);margin-top:.15rem;
+  }
+
+  /* ---------- Numbers & metrics ---------- */
+  .stat-pair{
+    display:grid;grid-template-columns:1fr 1fr;gap:1rem;align-items:stretch;
+    width:100%;max-width:44rem;
+  }
+  .stat-trio{grid-template-columns:1fr 1fr 1fr}
+  .stat-card{
+    padding:1.2rem 1.3rem;border:1px solid var(--rule-2);border-radius:10px;
+    background:var(--paper);position:relative;
+  }
+  .stat-card.lead{background:linear-gradient(180deg,var(--softer),#fbf6e7)}
+  .stat-card.dim{opacity:.92}
+  .stat-card .cap{
+    font-family:var(--sans);font-size:.66rem;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);
+  }
+  .stat-card .big{
+    font-family:var(--serif);font-size:clamp(2.1rem,4vw,3.2rem);
+    font-weight:600;color:var(--ink);line-height:1;margin-top:.55rem;
+    letter-spacing:-.02em;
+  }
+  .stat-card .big small{font-size:.42em;color:var(--muted);font-weight:400;margin-left:.1em}
+  .stat-card .sub{font-family:var(--sans);font-size:.76rem;color:var(--muted);margin-top:.5rem}
+  .stat-card .bar{height:6px;border-radius:3px;background:var(--rule);overflow:hidden;margin-top:.85rem}
+  .stat-card .bar i{display:block;height:100%;background:var(--accent);transform-origin:left}
+  .stat-card.lead .bar i{background:linear-gradient(90deg,var(--c-amber),var(--accent))}
+  .stat-card.warn .bar i{background:var(--c-red)}
+
+  /* ---------- Footer ---------- */
+  .controls{display:flex;align-items:center;gap:.55rem;font-family:var(--sans)}
+  button{
+    border:1px solid var(--rule-2);border-radius:6px;background:var(--paper);
+    color:var(--ink);font-family:var(--sans);font-weight:600;font-size:.78rem;
+    padding:.5rem .8rem;cursor:pointer;display:inline-flex;align-items:center;gap:.4rem;
+    transition:border-color .15s, background .15s, color .15s;
+  }
+  button:hover{border-color:var(--accent);background:#fff}
+  button svg{width:11px;height:11px;display:block}
+  #count{font-family:var(--mono);font-size:.74rem;color:var(--muted);padding-left:.5rem}
+
+  .dots{display:flex;gap:.32rem;align-items:center}
+  .dot{
+    width:.42rem;height:.42rem;border-radius:999px;background:var(--rule);
+    transition:width .25s ease, background .25s ease;cursor:pointer;border:none;padding:0;
+  }
+  .dot.active{width:1.3rem;background:var(--accent)}
+
+  /* Responsive */
+  @media (max-width: 980px){
+    body{overflow:auto}
+    .deck{height:auto;min-height:100vh}
+    main{min-height:42rem}
+    .slide{
+      position:relative;inset:auto;
+      grid-template-columns:1fr;
+      align-items:start;
+      align-content:start;
+      row-gap:1.6rem;
+      overflow:visible;
+      padding:1.6rem;
+      transform:none;
+    }
+    .slide:not(.active){display:none}
+    .meta-grid{grid-template-columns:1fr}
+    .stat-pair{grid-template-columns:1fr}
+    .stat-trio{grid-template-columns:1fr}
+    .progress{width:30vw}
+    .visual svg{max-height:none}
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .active *{animation:none !important}
+  }
+
+  /* ---------- Tweak-driven variants ---------- */
+  body.theme-slate{
+    --bg:#0f1116;
+    --paper:#1a1d24;
+    --soft:#22262f;
+    --softer:#1d2128;
+    --ink:#eef1f6;
+    --ink-2:#cdd2dc;
+    --muted:#8a93a3;
+    --faint:#5d6675;
+    --rule:#2c313b;
+    --rule-2:#3a414e;
+    --accent:#d6e0f0;
+    --c-blue:#7aa7ff;
+    --c-green:#7bcfa7;
+    --c-amber:#e7b372;
+    --c-purple:#a89cff;
+    --c-red:#e58a78;
+    background:
+      radial-gradient(1200px 700px at 8% 0%, rgba(122,167,255,.10), transparent 60%),
+      radial-gradient(1000px 600px at 92% 100%, rgba(231,179,114,.08), transparent 60%),
+      linear-gradient(180deg,#13161d 0%, var(--bg) 70%);
+  }
+  body.theme-slate .slide{
+    background:linear-gradient(180deg, rgba(34,38,47,.96), rgba(26,29,36,.96));
+  }
+  body.theme-slate .visual-frame{
+    background:linear-gradient(180deg, rgba(34,38,47,.7), rgba(26,29,36,.6));
+  }
+  body.theme-slate .s-box{fill:#22262f;stroke:#3a414e}
+  body.theme-slate .s-box-soft{fill:#1d2128;stroke:#3a414e}
+  body.theme-slate .s-line{stroke:#cdd2dc}
+  body.theme-slate .s-rule{stroke:#3a414e}
+  body.theme-slate .flow{stroke:#d6e0f0;stroke-width:1.6}
+  body.theme-slate .flow-soft{stroke:#3a414e}
+  body.theme-slate .flow-dash{stroke:#d6e0f0}
+  body.theme-slate .slide::before{opacity:.18}
+  body.theme-slate button{background:#22262f;color:#eef1f6}
+
+  body.theme-mono{
+    --c-blue:#1a2540;
+    --c-green:#1a2540;
+    --c-amber:#1a2540;
+    --c-purple:#1a2540;
+    --c-red:#1a2540;
+  }
+
+  body.accent-amber{--accent:#a85e1a}
+  body.accent-amber .s-box-ink{fill:#a85e1a;stroke:#a85e1a}
+  body.accent-forest{--accent:#27563f}
+  body.accent-forest .s-box-ink{fill:#27563f;stroke:#27563f}
+  body.accent-rust{--accent:#8a2f23}
+  body.accent-rust .s-box-ink{fill:#8a2f23;stroke:#8a2f23}
+
+  body.heading-sans h1,
+  body.heading-sans h2{font-family:var(--sans);letter-spacing:-.025em;font-weight:700}
+  body.heading-sans .stat-card .big{font-family:var(--sans);font-weight:700}
+  body.heading-sans .meta-card .val{font-family:var(--sans);font-weight:600}
+
+  body.no-grain .slide::before{display:none}
+  body.no-anim .active *{animation:none !important}
+  body.no-frame .visual-frame{background:transparent;border:none;padding:.25rem}
+  body.no-frame .visual-cap{display:none}
+  body.no-num .num{display:none}
+  body.no-progress .progress{display:none}
+  body.no-dots .dots{display:none}
+
+  body.density-compact .slide{padding:clamp(1.1rem,2.4vw,2rem) clamp(1.4rem,3vw,2.6rem)}
+  body.density-compact ul{gap:.4rem}
+  body.density-compact h2{font-size:clamp(1.6rem,3.2vw,2.6rem)}
+  body.density-roomy .slide{padding:clamp(2rem,4vw,3.8rem) clamp(2.2rem,4.6vw,4.2rem)}
+  body.density-roomy ul{gap:.85rem}
+
+  /* ---------- Tweaks panel ---------- */
+  #tweaks-panel{
+    position:fixed;right:1rem;bottom:1rem;z-index:50;
+    width:280px;
+    background:var(--paper);
+    border:1px solid var(--rule-2);
+    border-radius:12px;
+    box-shadow:0 24px 60px -20px rgba(0,0,0,.35);
+    font-family:var(--sans);
+    color:var(--ink);
+    display:none;
+    overflow:hidden;
+  }
+  #tweaks-panel.open{display:block}
+  body.theme-slate #tweaks-panel{background:#22262f;border-color:#3a414e}
+  .tw-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:.6rem .8rem;
+    border-bottom:1px solid var(--rule);
+    background:var(--softer);
+    cursor:grab;
+  }
+  body.theme-slate .tw-head{background:#1d2128;border-color:#2c313b}
+  .tw-title{font-weight:700;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+  .tw-close{
+    border:none;background:transparent;color:var(--muted);
+    font-size:1rem;cursor:pointer;padding:.1rem .35rem;line-height:1;
+  }
+  .tw-close:hover{color:var(--ink)}
+  .tw-body{padding:.7rem .8rem .9rem;max-height:70vh;overflow-y:auto}
+  .tw-section{margin-bottom:.85rem}
+  .tw-section:last-child{margin-bottom:0}
+  .tw-label{
+    font-size:.66rem;text-transform:uppercase;letter-spacing:.12em;
+    color:var(--muted);margin-bottom:.32rem;font-weight:600;
+  }
+  .tw-row{display:flex;gap:.3rem;flex-wrap:wrap}
+  .tw-chip{
+    flex:1;min-width:0;
+    border:1px solid var(--rule);background:var(--paper);
+    color:var(--ink-2);
+    font-family:var(--sans);font-size:.74rem;font-weight:600;
+    padding:.42rem .5rem;border-radius:6px;cursor:pointer;
+    text-align:center;
+    transition:border-color .15s,background .15s,color .15s;
+  }
+  body.theme-slate .tw-chip{background:#1d2128;border-color:#2c313b;color:#cdd2dc}
+  .tw-chip:hover{border-color:var(--accent);color:var(--ink)}
+  .tw-chip.active{
+    background:var(--ink);color:var(--paper);border-color:var(--ink);
+  }
+  body.theme-slate .tw-chip.active{background:#eef1f6;color:#1a1d24;border-color:#eef1f6}
+  .tw-swatch{
+    width:32px;height:32px;border-radius:8px;
+    border:1px solid var(--rule);cursor:pointer;
+    transition:transform .12s, box-shadow .15s;
+    position:relative;
+  }
+  .tw-swatch:hover{transform:translateY(-1px)}
+  .tw-swatch.active{
+    box-shadow:0 0 0 2px var(--paper), 0 0 0 3.5px var(--ink);
+  }
+  .tw-toggle-row{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:.32rem 0;
+    font-size:.78rem;color:var(--ink-2);
+  }
+  .tw-toggle{
+    position:relative;width:30px;height:18px;
+    background:var(--rule);border-radius:999px;cursor:pointer;
+    border:none;padding:0;transition:background .18s;
+  }
+  .tw-toggle::after{
+    content:"";position:absolute;top:2px;left:2px;
+    width:14px;height:14px;border-radius:999px;background:var(--paper);
+    transition:left .18s;box-shadow:0 1px 2px rgba(0,0,0,.2);
+  }
+  .tw-toggle.on{background:var(--accent)}
+  .tw-toggle.on::after{left:14px}
+</style>
+</head>
+<body>
+<div class="deck">
+
+  <header>
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <strong>SchemaSense</strong>
+      <span class="tag">QA locale et inspectable sur diagrammes</span>
+    </div>
+    <div class="progress" aria-label="Progression des slides"><span id="progressBar"></span></div>
+  </header>
+
+  <main id="slides">
+
+    <!-- ============ 01 TITLE ============ -->
+    <section class="slide single active" data-screen-label="01 Titre">
+      <div class="hero">
+        <div class="hero-eye" aria-hidden="true">
+          <svg viewBox="0 0 480 220">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto">
+                <path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/>
+              </marker>
+            </defs>
+            <rect x="20" y="50" width="150" height="120" class="s-box"/>
+            <text x="32" y="68" class="s-cap">diagramme</text>
+            <path d="M40 120 H80 M110 120 H140 M154 120 H162 M95 80 V160" class="s-line"/>
+            <circle cx="95" cy="120" r="15" fill="#fbf8f1" stroke="#171c25" stroke-width="1.8"/>
+            <text x="91" y="124" class="s-label-sm">P</text>
+            <path d="M140 120 l14 -10 v20 z" fill="#fbf8f1" stroke="#171c25" stroke-width="1.8"/>
+
+            <g transform="translate(265 110)">
+              <circle r="46" fill="#fbf8f1" stroke="#1a2540" stroke-width="1.6"/>
+              <circle r="46" fill="none" stroke="#1a2540" stroke-width="1.6" stroke-dasharray="2 4" class="breath"/>
+              <text y="-4" text-anchor="middle" class="s-label" style="font-size:13px">Qwen3-VL</text>
+              <text y="14" text-anchor="middle" class="s-small">local · 8B · Q8_0</text>
+              <g class="orbit">
+                <circle cx="0" cy="-46" r="4" fill="#2b5fb0"/>
+                <circle cx="46" cy="0" r="4" fill="#2f7355"/>
+                <circle cx="0" cy="46" r="4" fill="#b9762a"/>
+                <circle cx="-46" cy="0" r="4" fill="#6157a8"/>
+              </g>
+            </g>
+
+            <g transform="translate(360 60)">
+              <rect x="0" y="0" width="100" height="100" class="s-box-soft"/>
+              <text x="6" y="14" class="s-cap">graphe</text>
+              <circle cx="22" cy="60" r="9" fill="#fbf8f1" stroke="#a83727" stroke-width="1.6"/>
+              <circle cx="52" cy="40" r="9" fill="#fbf8f1" stroke="#2b5fb0" stroke-width="1.6"/>
+              <circle cx="82" cy="60" r="9" fill="#fbf8f1" stroke="#2b5fb0" stroke-width="1.6"/>
+              <circle cx="52" cy="82" r="9" fill="#fbf8f1" stroke="#2b5fb0" stroke-width="1.6"/>
+              <path d="M30 56 L44 46 M60 46 L74 56 M52 49 L52 73" stroke="#171c25" stroke-width="1.4" fill="none"/>
+            </g>
+
+            <path d="M170 110 H 217" class="flow"/>
+            <path d="M311 110 H 358" class="flow"/>
+          </svg>
+        </div>
+        <h1>SchemaSense</h1>
+        <p class="lede">Un pipeline vision-langage local et inspectable pour la QA sur diagrammes d'ingénierie &mdash; avec une évaluation corrigée et reproductible de ce que chaque étape apporte réellement.</p>
+        <div class="meta-grid">
+          <div class="meta-card">
+            <div class="cap">Inférence</div>
+            <div class="val">Locale</div>
+            <div class="sub">llama.cpp + Qwen3-VL 8B</div>
+          </div>
+          <div class="meta-card">
+            <div class="cap">Preuves</div>
+            <div class="val">Provenance</div>
+            <div class="sub">détections · graphe · source</div>
+          </div>
+          <div class="meta-card">
+            <div class="cap">Benchmark</div>
+            <div class="val">104 Q</div>
+            <div class="sub">15 diagrammes · 5 types</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 02 PROBLEM ============ -->
+    <section class="slide" data-screen-label="02 Problème">
+      <div>
+        <div class="meta-row"><span class="num">01</span><span class="kicker">Problème</span><span class="meta-rule"></span></div>
+        <h2>Les diagrammes d'ingénierie ont besoin de preuves, pas seulement de réponses.</h2>
+        <ul>
+          <li>Les P&amp;IDs et schémas mélangent symboles, labels, lignes et conventions métier.</li>
+          <li>Une réponse VLM sur image complète peut être correcte, mais reste une boîte noire &mdash; difficile à auditer.</li>
+          <li>Les diagrammes sont souvent confidentiels, donc les APIs cloud peuvent être exclues.</li>
+          <li>Objectif : rester <strong>local</strong> et exposer des artefacts intermédiaires <strong>inspectables</strong>.</li>
+        </ul>
+        <p class="note">Nous étudions une question précise : un pipeline local multi-étapes peut-il répondre tout en <strong>préservant</strong> les détections, un graphe typé et une provenance de réponse enregistrée ?</p>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Réponse boîte noire</span><span class="dotline"></span><span>Réponse auditée</span></div>
+          <svg viewBox="0 0 620 360" role="img" aria-label="Boîte noire contre preuves">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <g>
+              <rect x="40" y="60" width="240" height="230" class="s-box-soft" rx="6"/>
+              <text x="56" y="84" class="s-cap">diagramme ingénierie</text>
+              <text x="56" y="98" class="s-num">img · 1024&#215;618</text>
+              <path d="M70 200 H240 M155 130 V268 M240 200 H272" class="s-line" stroke-width="2"/>
+              <circle cx="155" cy="200" r="22" fill="#fbf8f1" stroke="#171c25" stroke-width="1.8"/>
+              <text x="149" y="205" class="s-label">P</text>
+              <path d="M226 200 l16 -12 v24 z" fill="#fbf8f1" stroke="#171c25" stroke-width="1.8"/>
+              <rect x="86" y="248" width="76" height="22" class="s-box"/>
+              <text x="94" y="263" class="s-small">TAG-101</text>
+              <rect x="186" y="138" width="60" height="22" class="s-box"/>
+              <text x="194" y="153" class="s-small">PT-12-A</text>
+            </g>
+
+            <path d="M280 140 C 328 140 328 117 376 117" class="flow"/>
+            <path d="M280 210 C 328 210 328 283 376 283" class="flow"/>
+
+            <g>
+              <rect x="376" y="78" width="200" height="78" class="s-box" rx="6"/>
+              <text x="392" y="100" class="s-cap">réponse · single-shot</text>
+              <text x="392" y="125" class="s-label">"2 pompes, 1 vanne"</text>
+              <text x="392" y="145" class="s-small" fill="#a83727">&#8594; mais sur quelle base ?</text>
+              <circle cx="556" cy="96" r="6" fill="none" stroke="#a83727" stroke-width="1.5"/>
+              <path d="M553 93 l6 6 M559 93 l-6 6" stroke="#a83727" stroke-width="1.5"/>
+            </g>
+
+            <g>
+              <rect x="376" y="244" width="200" height="78" class="s-box-soft" rx="6"/>
+              <text x="392" y="266" class="s-cap">réponse · schemasense</text>
+              <text x="392" y="291" class="s-label">"2 pompes, 1 vanne"</text>
+              <g transform="translate(392 302)">
+                <rect x="0" y="0" width="34" height="12" rx="3" fill="#fbf8f1" stroke="#2b5fb0" stroke-width="1.2"/>
+                <text x="5" y="9" class="s-small">boxes</text>
+                <rect x="40" y="0" width="34" height="12" rx="3" fill="#fbf8f1" stroke="#2f7355" stroke-width="1.2"/>
+                <text x="46" y="9" class="s-small">graphe</text>
+                <rect x="80" y="0" width="38" height="12" rx="3" fill="#fbf8f1" stroke="#b9762a" stroke-width="1.2"/>
+                <text x="86" y="9" class="s-small">source</text>
+              </g>
+              <circle cx="556" cy="262" r="6" fill="none" stroke="#2f7355" stroke-width="1.5"/>
+              <path d="M553 262 l3 3 l5 -6" fill="none" stroke="#2f7355" stroke-width="1.5"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 03 ARCHITECTURE ============ -->
+    <section class="slide" data-screen-label="03 Architecture">
+      <div>
+        <div class="meta-row"><span class="num">02</span><span class="kicker">Architecture</span><span class="meta-rule"></span></div>
+        <h2>Un modèle local, plusieurs agents logiques.</h2>
+        <ul>
+          <li>Un seul Qwen3-VL fonctionne via un serveur local llama.cpp.</li>
+          <li>Les agents sont des rôles Python avec des prompts spécialisés, pas des modèles séparés.</li>
+          <li>Aucune API cloud, LangChain, LangGraph, Streamlit ni React.</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Inférence partagée</span><span class="dotline"></span><span>Prompts spécialisés</span></div>
+          <svg viewBox="0 0 720 410" role="img" aria-label="Hub VLM partagé">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <circle cx="360" cy="205" r="120" fill="none" stroke="#d9d1bd" stroke-width="1" stroke-dasharray="2 4"/>
+            <circle cx="360" cy="205" r="90" fill="#fbf8f1" stroke="#1a2540" stroke-width="1.5"/>
+            <circle cx="360" cy="205" r="90" fill="none" stroke="#1a2540" stroke-width="1.5" stroke-dasharray="3 5" class="breath" style="transform-origin:360px 205px"/>
+            <text x="360" y="194" text-anchor="middle" class="s-display" style="font-size:18px">llama.cpp</text>
+            <text x="360" y="212" text-anchor="middle" class="s-small">Qwen3-VL · serveur partagé</text>
+            <text x="360" y="232" text-anchor="middle" class="s-mono">127.0.0.1:8080</text>
+
+            <g>
+              <rect x="60" y="56" width="160" height="62" rx="8" class="s-box-soft"/>
+              <text x="76" y="80" class="s-cap">agent · 01</text>
+              <text x="76" y="101" class="s-label">Cartographer</text>
+              <circle cx="206" cy="84" r="3.5" fill="#2b5fb0"/>
+              <path d="M220 96 C 254 110 278 132 289 150" class="flow-dash anim-dash"/>
+            </g>
+            <g>
+              <rect x="500" y="56" width="160" height="62" rx="8" class="s-box-soft"/>
+              <text x="516" y="80" class="s-cap">agent · 02</text>
+              <text x="516" y="101" class="s-label">Spotter</text>
+              <circle cx="646" cy="84" r="3.5" fill="#2f7355"/>
+              <path d="M500 96 C 466 110 442 132 431 150" class="flow-dash anim-dash delay-1"/>
+            </g>
+            <g>
+              <rect x="60" y="298" width="160" height="62" rx="8" class="s-box-soft"/>
+              <text x="76" y="322" class="s-cap">agent · 03</text>
+              <text x="76" y="343" class="s-label">Connector</text>
+              <circle cx="206" cy="326" r="3.5" fill="#b9762a"/>
+              <path d="M220 320 C 254 306 278 282 289 263" class="flow-dash anim-dash delay-2"/>
+            </g>
+            <g>
+              <rect x="500" y="298" width="160" height="62" rx="8" class="s-box-soft"/>
+              <text x="516" y="322" class="s-cap">agent · 04</text>
+              <text x="516" y="343" class="s-label">Reasoner</text>
+              <circle cx="646" cy="326" r="3.5" fill="#6157a8"/>
+              <path d="M500 320 C 466 306 442 282 431 263" class="flow-dash anim-dash delay-3"/>
+            </g>
+            <g>
+              <rect x="285" y="362" width="150" height="36" rx="8" class="s-box"/>
+              <text x="295" y="385" class="s-label-sm">Vérificateur visuel</text>
+              <circle cx="420" cy="380" r="3.5" fill="#a83727"/>
+              <path d="M360 362 V 295" class="flow-dash anim-dash delay-4"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 04 AGENT ROLES ============ -->
+    <section class="slide" data-screen-label="04 Rôles des agents">
+      <div>
+        <div class="meta-row"><span class="num">03</span><span class="kicker">Rôles des agents</span><span class="meta-rule"></span></div>
+        <h2>Des rôles ciblés gardent le système inspectable.</h2>
+        <ul>
+          <li><strong>Cartographer</strong> &mdash; découpe le diagramme en tiles et reprojette les boxes.</li>
+          <li><strong>Spotter</strong> &mdash; transforme les pixels en détections de symboles.</li>
+          <li><strong>Connector</strong> &mdash; convertit les relations locales en edges de graphe.</li>
+          <li><strong>Reasoner</strong> &mdash; répond d'abord depuis le contexte du graphe.</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Carte des rôles</span><span class="dotline"></span><span>Contrats I/O</span></div>
+          <svg viewBox="0 0 720 410" role="img" aria-label="Responsabilités des rôles">
+            <g>
+              <rect x="40" y="42" width="310" height="160" rx="10" class="s-box-soft"/>
+              <rect x="40" y="42" width="6" height="160" fill="#2b5fb0"/>
+              <text x="58" y="68" class="s-cap">cartographer</text>
+              <text x="58" y="92" class="s-label" style="font-size:14px">Couverture spatiale</text>
+              <text x="58" y="120" class="s-small">in</text>
+              <text x="74" y="120" class="s-mono">image, 768px tiles, 0.2</text>
+              <text x="58" y="140" class="s-small">out</text>
+              <text x="84" y="140" class="s-mono">tiles[]</text>
+              <text x="58" y="170" class="s-small">"découper le diagramme en</text>
+              <text x="58" y="186" class="s-small">fenêtres chevauchées."</text>
+            </g>
+            <g>
+              <rect x="370" y="42" width="310" height="160" rx="10" class="s-box-soft"/>
+              <rect x="370" y="42" width="6" height="160" fill="#2f7355"/>
+              <text x="388" y="68" class="s-cap">spotter</text>
+              <text x="388" y="92" class="s-label" style="font-size:14px">Pixels &#8594; symboles</text>
+              <text x="388" y="120" class="s-small">in</text>
+              <text x="404" y="120" class="s-mono">tile, vocabulaire</text>
+              <text x="388" y="140" class="s-small">out</text>
+              <text x="414" y="140" class="s-mono">{sym, bbox, conf}[]</text>
+              <text x="388" y="170" class="s-small">"nommer les symboles</text>
+              <text x="388" y="186" class="s-small">canoniques et leur position."</text>
+            </g>
+            <g>
+              <rect x="40" y="218" width="310" height="160" rx="10" class="s-box-soft"/>
+              <rect x="40" y="218" width="6" height="160" fill="#b9762a"/>
+              <text x="58" y="244" class="s-cap">connector</text>
+              <text x="58" y="268" class="s-label" style="font-size:14px">Relations locales &#8594; edges</text>
+              <text x="58" y="296" class="s-small">in</text>
+              <text x="74" y="296" class="s-mono">crops numérotés</text>
+              <text x="58" y="316" class="s-small">out</text>
+              <text x="84" y="316" class="s-mono">edges[type, src, dst]</text>
+              <text x="58" y="346" class="s-small">"quels symboles sont</text>
+              <text x="58" y="362" class="s-small">directement connectés ?"</text>
+            </g>
+            <g>
+              <rect x="370" y="218" width="310" height="160" rx="10" class="s-box-soft"/>
+              <rect x="370" y="218" width="6" height="160" fill="#6157a8"/>
+              <text x="388" y="244" class="s-cap">reasoner</text>
+              <text x="388" y="268" class="s-label" style="font-size:14px">Réponses graph-first</text>
+              <text x="388" y="296" class="s-small">in</text>
+              <text x="404" y="296" class="s-mono">question, graphe, image</text>
+              <text x="388" y="316" class="s-small">out</text>
+              <text x="414" y="316" class="s-mono">{réponse, source}</text>
+              <text x="388" y="346" class="s-small">"répondre via la structure,</text>
+              <text x="388" y="362" class="s-small">voir les pixels si besoin."</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 05 LOCAL DEPLOYMENT ============ -->
+    <section class="slide" data-screen-label="05 Déploiement local">
+      <div>
+        <div class="meta-row"><span class="num">04</span><span class="kicker">Déploiement local</span><span class="meta-rule"></span></div>
+        <h2>Tout reste sur une seule machine.</h2>
+        <ul>
+          <li>Le navigateur parle à FastAPI via localhost.</li>
+          <li>FastAPI appelle une orchestration Python pure.</li>
+          <li>llama.cpp sert le modèle Qwen3-VL sur 127.0.0.1:8080.</li>
+          <li>Les artefacts sont écrits dans des dossiers de sortie organisés.</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Une machine</span><span class="dotline"></span><span>Pas de cloud</span></div>
+          <svg viewBox="0 0 720 380" role="img" aria-label="Déploiement local">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <rect x="22" y="34" width="676" height="316" rx="14" fill="none" stroke="#c9c0a8" stroke-width="1.4" stroke-dasharray="4 5"/>
+            <text x="40" y="56" class="s-cap">localhost · hôte unique</text>
+            <g>
+              <rect x="50" y="138" width="120" height="78" rx="10" class="s-box"/>
+              <text x="64" y="160" class="s-cap">client</text>
+              <text x="64" y="183" class="s-label">Navigateur</text>
+              <text x="64" y="201" class="s-small">HTML · CSS · JS</text>
+            </g>
+            <g>
+              <rect x="210" y="138" width="130" height="78" rx="10" class="s-box-soft"/>
+              <text x="224" y="160" class="s-cap">api</text>
+              <text x="224" y="183" class="s-label">FastAPI</text>
+              <text x="224" y="201" class="s-small">routes + IO</text>
+            </g>
+            <g>
+              <rect x="380" y="138" width="140" height="78" rx="10" class="s-box-soft"/>
+              <text x="394" y="160" class="s-cap">orchestrator</text>
+              <text x="394" y="183" class="s-label">Python</text>
+              <text x="394" y="201" class="s-small">coordination agents</text>
+            </g>
+            <g>
+              <rect x="560" y="138" width="120" height="78" rx="10" class="s-box"/>
+              <text x="574" y="160" class="s-cap">model</text>
+              <text x="574" y="183" class="s-label">llama.cpp</text>
+              <text x="574" y="201" class="s-small">Qwen3-VL</text>
+            </g>
+            <path d="M170 177 H210" class="flow"/>
+            <path d="M340 177 H380" class="flow"/>
+            <path d="M520 177 H560" class="flow"/>
+            <text x="178" y="170" class="s-mono">HTTP</text>
+            <text x="350" y="170" class="s-mono">fn</text>
+            <text x="528" y="170" class="s-mono">REST</text>
+            <g>
+              <rect x="210" y="264" width="310" height="64" rx="10" class="s-box-soft"/>
+              <path d="M210 264 h60 l8 -10 h60 v10" fill="none" stroke="#c9c0a8" stroke-width="1.4"/>
+              <text x="226" y="286" class="s-cap">système fichiers</text>
+              <text x="226" y="308" class="s-label">sorties / cache</text>
+              <text x="226" y="322" class="s-mono">detections.json · graph.pkl</text>
+            </g>
+            <path d="M450 216 V 264" class="flow-dash anim-dash"/>
+            <path d="M280 216 V 264" class="flow-soft"/>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 06 PIPELINE ============ -->
+    <section class="slide" data-screen-label="06 Pipeline">
+      <div>
+        <div class="meta-row"><span class="num">05</span><span class="kicker">Pipeline</span><span class="meta-rule"></span></div>
+        <h2>Des pixels à une réponse avec provenance.</h2>
+        <ul>
+          <li>Découper le diagramme en tiles (Cartographer).</li>
+          <li>Détecter les symboles et boxes (Spotter).</li>
+          <li>Construire un graphe de composants typé (Connector).</li>
+          <li>Répondre graph-first, puis vérifier sur l'image complète.</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>De bout en bout</span><span class="dotline"></span><span>Mis en cache &amp; vérifié</span></div>
+          <svg viewBox="0 0 760 360" role="img" aria-label="Vue d'ensemble du pipeline">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <g>
+              <rect x="20" y="118" width="116" height="80" rx="10" class="s-box"/>
+              <text x="36" y="138" class="s-cap">étape 0</text>
+              <text x="36" y="160" class="s-label">Entrée</text>
+              <text x="36" y="178" class="s-small">image + question</text>
+            </g>
+            <g>
+              <rect x="166" y="118" width="116" height="80" rx="10" class="s-box-soft"/>
+              <rect x="166" y="118" width="4" height="80" fill="#2b5fb0"/>
+              <text x="180" y="138" class="s-cap">étape 1</text>
+              <text x="180" y="160" class="s-label">Cartographer</text>
+              <text x="180" y="178" class="s-small">tiles</text>
+            </g>
+            <g>
+              <rect x="312" y="118" width="116" height="80" rx="10" class="s-box-soft"/>
+              <rect x="312" y="118" width="4" height="80" fill="#2f7355"/>
+              <text x="326" y="138" class="s-cap">étape 2</text>
+              <text x="326" y="160" class="s-label">Spotter</text>
+              <text x="326" y="178" class="s-small">symboles + bbox</text>
+            </g>
+            <g>
+              <rect x="458" y="118" width="116" height="80" rx="10" class="s-box-soft"/>
+              <rect x="458" y="118" width="4" height="80" fill="#b9762a"/>
+              <text x="472" y="138" class="s-cap">étape 3</text>
+              <text x="472" y="160" class="s-label">Connector</text>
+              <text x="472" y="178" class="s-small">graphe</text>
+            </g>
+            <g>
+              <rect x="604" y="118" width="116" height="80" rx="10" class="s-box"/>
+              <rect x="604" y="118" width="4" height="80" fill="#6157a8"/>
+              <text x="618" y="138" class="s-cap">étape 4</text>
+              <text x="618" y="160" class="s-label">Reasoner</text>
+              <text x="618" y="178" class="s-small">réponse</text>
+            </g>
+            <path d="M136 158 H166" class="flow-dash anim-dash"/>
+            <path d="M282 158 H312" class="flow-dash anim-dash delay-1"/>
+            <path d="M428 158 H458" class="flow-dash anim-dash delay-2"/>
+            <path d="M574 158 H604" class="flow-dash anim-dash delay-3"/>
+            <g>
+              <rect x="312" y="248" width="116" height="60" rx="10" class="s-box"/>
+              <text x="326" y="268" class="s-cap">support</text>
+              <text x="326" y="290" class="s-label">Cache (MD5)</text>
+            </g>
+            <g>
+              <rect x="604" y="248" width="116" height="60" rx="10" class="s-box"/>
+              <text x="618" y="268" class="s-cap">support</text>
+              <text x="618" y="290" class="s-label">Vérificateur</text>
+            </g>
+            <path d="M370 248 V 198" class="flow-soft"/>
+            <path d="M662 198 V 248" class="flow-dash anim-dash delay-4"/>
+            <text x="20" y="296" class="s-cap">baseline</text>
+            <path d="M20 308 H720" class="s-rule"/>
+            <text x="20" y="324" class="s-small">appel VLM unique · image entière (= vérificateur visuel)</text>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 07 CACHE / PROVENANCE ============ -->
+    <section class="slide" data-screen-label="07 Cache et artefacts">
+      <div>
+        <div class="meta-row"><span class="num">06</span><span class="kicker">Cache &amp; Artefacts</span><span class="meta-rule"></span></div>
+        <h2>Le travail dérivé de l'image est mis en cache et écrit sur disque.</h2>
+        <ul>
+          <li>Les détections et le graphe sont indexés par le MD5 de l'image, pas par la question.</li>
+          <li>Plusieurs questions sur un même diagramme réutilisent les mêmes artefacts.</li>
+          <li>Chaque exécution écrit un overlay, une image de graphe et une trace JSON.</li>
+        </ul>
+        <p class="note">La trace JSON enregistre la réponse, la réponse graphe, la réponse visuelle, les stats du graphe, le timing et un enregistrement de provenance <span class="mono">hybrid_decision</span>.</p>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Boucle décision</span><span class="dotline"></span><span>Artefacts persisterants</span></div>
+          <svg viewBox="0 0 720 380" role="img" aria-label="Boucle de cache">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <g>
+              <rect x="40" y="80" width="130" height="70" rx="10" class="s-box"/>
+              <text x="54" y="100" class="s-cap">entrée</text>
+              <text x="54" y="122" class="s-label">Image</text>
+              <text x="54" y="140" class="s-small">+ question</text>
+            </g>
+            <g>
+              <polygon points="320,68 420,124 320,180 220,124" fill="#f6f1e3" stroke="#c9c0a8" stroke-width="1.6"/>
+              <text x="320" y="120" text-anchor="middle" class="s-label">Cache hit ?</text>
+              <text x="320" y="138" text-anchor="middle" class="s-small">clé = md5(image)</text>
+              <text x="234" y="120" class="s-cap" fill="#2f7355">oui</text>
+              <text x="382" y="170" class="s-cap" fill="#b9762a">non</text>
+            </g>
+            <g>
+              <rect x="500" y="80" width="160" height="70" rx="10" class="s-box-soft"/>
+              <text x="514" y="100" class="s-cap">chemin rapide</text>
+              <text x="514" y="122" class="s-label">Charger artefact</text>
+              <text x="514" y="140" class="s-small">détections + graphe</text>
+            </g>
+            <g>
+              <rect x="220" y="244" width="160" height="74" rx="10" class="s-box-soft"/>
+              <text x="234" y="264" class="s-cap">chemin lent</text>
+              <text x="234" y="286" class="s-label">Lancer agents</text>
+              <text x="234" y="306" class="s-small">spot · graphe</text>
+            </g>
+            <g>
+              <rect x="500" y="244" width="160" height="74" rx="10" class="s-box"/>
+              <path d="M500 244 h50 l8 -10 h50 v10" fill="none" stroke="#c9c0a8" stroke-width="1.4"/>
+              <text x="514" y="268" class="s-cap">persister</text>
+              <text x="514" y="290" class="s-label">Stocker</text>
+              <text x="514" y="308" class="s-small">json · overlays · graphe</text>
+            </g>
+            <path d="M170 115 H220" class="flow"/>
+            <path d="M420 115 H500" class="flow-dash anim-dash"/>
+            <path d="M320 180 V 244" class="flow-dash anim-dash delay-1"/>
+            <path d="M380 280 H500" class="flow-dash anim-dash delay-2"/>
+            <path d="M580 244 C 620 200 620 160 580 150" class="flow-dash anim-dash delay-3"/>
+            <g transform="translate(514 332)">
+              <rect class="bar-grow" x="0" y="0" width="120" height="4" rx="2" fill="#1a2540"/>
+              <rect class="bar-grow delay-1" x="0" y="8" width="90" height="4" rx="2" fill="#2b5fb0"/>
+              <rect class="bar-grow delay-2" x="0" y="16" width="60" height="4" rx="2" fill="#b9762a"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 08 CARTOGRAPHER ============ -->
+    <section class="slide" data-screen-label="08 Cartographer">
+      <div>
+        <div class="meta-row"><span class="num">07</span><span class="kicker">Cartographer</span><span class="meta-rule"></span></div>
+        <h2>Le tiling préserve les petits détails.</h2>
+        <ul>
+          <li>Les diagrammes sont découpés en tiles de 768&#8201;px avec 20% de recouvrement.</li>
+          <li>Chaque détection est reprojetée vers les coordonnées de l'image complète.</li>
+          <li>14 des 15 diagrammes du benchmark dépassent 768&#8201;px, donc le tiling est actif.</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Tile</span><span class="dotline"></span><span>Reprojection</span></div>
+          <svg viewBox="0 0 700 380" role="img" aria-label="Tiling">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <rect x="50" y="44" width="380" height="290" class="s-box"/>
+            <text x="62" y="34" class="s-cap">diagramme complet · 1033&#215;706</text>
+            <g opacity=".35">
+              <path d="M80 200 H400 M170 80 V310 M280 80 V310" stroke="#171c25" stroke-width="1.6" fill="none"/>
+              <circle cx="170" cy="200" r="14" fill="#fbf8f1" stroke="#171c25" stroke-width="1.4"/>
+              <circle cx="280" cy="200" r="14" fill="#fbf8f1" stroke="#171c25" stroke-width="1.4"/>
+              <path d="M385 200 l13 -10 v20 z" fill="#fbf8f1" stroke="#171c25" stroke-width="1.4"/>
+            </g>
+            <g>
+              <rect x="62" y="60" width="190" height="140" fill="rgba(43,95,176,.08)" stroke="#2b5fb0" stroke-width="1.5"/>
+              <text x="70" y="74" class="s-cap" fill="#2b5fb0">tile 0,0</text>
+              <rect x="222" y="60" width="190" height="140" fill="rgba(47,115,85,.08)" stroke="#2f7355" stroke-width="1.5"/>
+              <text x="230" y="74" class="s-cap" fill="#2f7355">tile 1,0</text>
+              <rect x="62" y="170" width="190" height="155" fill="rgba(185,118,42,.08)" stroke="#b9762a" stroke-width="1.5"/>
+              <text x="70" y="184" class="s-cap" fill="#b9762a">tile 0,1</text>
+              <rect x="222" y="170" width="190" height="155" fill="rgba(97,87,168,.08)" stroke="#6157a8" stroke-width="1.5"/>
+              <text x="230" y="184" class="s-cap" fill="#6157a8">tile 1,1</text>
+              <path d="M222 60 V 325 M62 170 H 412" stroke="#a83727" stroke-width="1" stroke-dasharray="3 3" opacity=".5"/>
+              <text x="416" y="170" class="s-cap" fill="#a83727">recouvrement 20%</text>
+            </g>
+            <path d="M430 130 C 470 130 470 110 510 110" class="flow"/>
+            <g>
+              <rect x="510" y="78" width="160" height="64" rx="10" class="s-box-soft"/>
+              <text x="524" y="100" class="s-cap">objet tile</text>
+              <text x="524" y="122" class="s-mono">id · x · y · w · h</text>
+              <text x="524" y="136" class="s-small">limites crop local</text>
+            </g>
+            <path d="M430 250 C 470 250 470 270 510 270" class="flow"/>
+            <g>
+              <rect x="510" y="238" width="160" height="64" rx="10" class="s-box"/>
+              <text x="524" y="260" class="s-cap">projeter &#8594;</text>
+              <text x="524" y="282" class="s-mono">bbox &#8594; image complète</text>
+              <text x="524" y="296" class="s-small">overlays fusionnés IoU</text>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 09 SPOTTER ============ -->
+    <section class="slide" data-screen-label="09 Spotter">
+      <div>
+        <div class="meta-row"><span class="num">08</span><span class="kicker">Symbol Spotter</span><span class="meta-rule"></span></div>
+        <h2>Les entités visuelles deviennent des détections structurées.</h2>
+        <ul>
+          <li>Le modèle retourne symboles, labels, boxes et confiance.</li>
+          <li>La détection est restreinte à un <strong>vocabulaire contrôlé</strong> (valves, pumps, instruments&hellip;).</li>
+          <li>Le post-processing normalise les boxes et déduplique par IoU.</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Pixels</span><span class="dotline"></span><span>JSON structuré</span></div>
+          <svg viewBox="0 0 700 380" role="img" aria-label="Détections du Spotter">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+              <clipPath id="diagClip"><rect x="50" y="50" width="400" height="270"/></clipPath>
+            </defs>
+            <rect x="50" y="50" width="400" height="270" class="s-box"/>
+            <text x="62" y="40" class="s-cap">tile · entrée spotter</text>
+            <g clip-path="url(#diagClip)">
+              <rect class="scan" x="50" y="50" width="60" height="270" fill="#2b5fb0" opacity="0"/>
+              <path d="M70 200 H440 M180 90 V270 M300 90 V270" stroke="#171c25" stroke-width="1.8" fill="none"/>
+              <circle cx="180" cy="200" r="20" fill="#fbf8f1" stroke="#171c25" stroke-width="1.8"/>
+              <text x="173" y="206" class="s-label-sm">P</text>
+              <circle cx="300" cy="200" r="20" fill="#fbf8f1" stroke="#171c25" stroke-width="1.8"/>
+              <text x="294" y="206" class="s-label-sm">M</text>
+              <path d="M380 200 l18 -14 v28 z" fill="#fbf8f1" stroke="#171c25" stroke-width="1.8"/>
+              <path d="M380 200 l-18 -14 v28 z" fill="#fbf8f1" stroke="#171c25" stroke-width="1.8"/>
+              <rect x="152" y="172" width="56" height="56" fill="none" stroke="#2b5fb0" stroke-width="1.6" rx="3"/>
+              <text x="156" y="166" class="s-cap" fill="#2b5fb0">pump · 0.93</text>
+              <rect x="272" y="172" width="56" height="56" fill="none" stroke="#2f7355" stroke-width="1.6" rx="3"/>
+              <text x="276" y="166" class="s-cap" fill="#2f7355">motor · 0.88</text>
+              <rect x="356" y="170" width="60" height="60" fill="none" stroke="#b9762a" stroke-width="1.6" rx="3"/>
+              <text x="358" y="164" class="s-cap" fill="#b9762a">valve · 0.81</text>
+            </g>
+            <path d="M450 134 H 488" class="flow"/>
+            <path d="M450 244 H 488" class="flow"/>
+            <g>
+              <rect x="488" y="68" width="190" height="138" rx="10" class="s-box-soft"/>
+              <text x="500" y="88" class="s-cap">structuré · json</text>
+              <g font-family="SF Mono,Menlo,Consolas,monospace" font-size="10" fill="#2a2f3a">
+                <text x="500" y="108">[{</text>
+                <text x="510" y="122" fill="#6d6960">  "symbol_type":</text>
+                <text x="510" y="136">  "centrifugal_pump",</text>
+                <text x="510" y="150" fill="#6d6960">  "bbox": [.,.,.,.],</text>
+                <text x="510" y="164">  "confidence": 0.93</text>
+                <text x="500" y="178">}]</text>
+              </g>
+            </g>
+            <g>
+              <rect x="488" y="220" width="190" height="74" rx="10" class="s-box"/>
+              <text x="500" y="240" class="s-cap">overlay vérification humaine</text>
+              <g transform="translate(500 252)">
+                <rect x="0" y="0" width="30" height="22" fill="none" stroke="#2b5fb0" stroke-width="1.4" rx="2"/>
+                <rect x="38" y="0" width="30" height="22" fill="none" stroke="#2f7355" stroke-width="1.4" rx="2"/>
+                <rect x="76" y="0" width="32" height="22" fill="none" stroke="#b9762a" stroke-width="1.4" rx="2"/>
+                <text x="116" y="16" class="s-small">overlay.png</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 10 CONNECTOR ============ -->
+    <section class="slide" data-screen-label="10 Connector">
+      <div>
+        <div class="meta-row"><span class="num">09</span><span class="kicker">Connector</span><span class="meta-rule"></span></div>
+        <h2>Les détections deviennent un graphe de composants typé.</h2>
+        <ul>
+          <li>Chaque symbole détecté est un nœud du graphe.</li>
+          <li>Des crops locaux numérotés demandent au modèle : <em>lesquels sont directement connectés ?</em></li>
+          <li>Les edges portent un type de connexion grossier (pipe / wire / line).</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Crops numérotés</span><span class="dotline"></span><span>Graphe nœuds&ndash;edges</span></div>
+          <svg viewBox="0 0 720 380" role="img" aria-label="Graphe du Connector">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <rect x="40" y="60" width="290" height="260" class="s-box"/>
+            <text x="52" y="50" class="s-cap">crop local · set-of-mark</text>
+            <path d="M76 180 H310 M200 180 V260" class="s-line" stroke-width="2"/>
+            <rect x="60" y="148" width="56" height="56" fill="none" stroke="#a83727" stroke-width="1.6" rx="3"/>
+            <text x="64" y="142" class="s-cap" fill="#a83727">&#9733; cible</text>
+            <rect x="172" y="148" width="56" height="56" fill="none" stroke="#2b5fb0" stroke-width="1.6" rx="3"/>
+            <text x="176" y="142" class="s-cap" fill="#2b5fb0">1</text>
+            <rect x="270" y="148" width="50" height="56" fill="none" stroke="#2b5fb0" stroke-width="1.6" rx="3"/>
+            <text x="274" y="142" class="s-cap" fill="#2b5fb0">2</text>
+            <rect x="172" y="232" width="56" height="44" fill="none" stroke="#2b5fb0" stroke-width="1.6" rx="3"/>
+            <text x="176" y="226" class="s-cap" fill="#2b5fb0">3</text>
+            <path d="M340 190 H400" class="flow"/>
+            <text x="346" y="180" class="s-small">extraire</text>
+            <g>
+              <rect x="410" y="60" width="270" height="260" class="s-box-soft"/>
+              <text x="422" y="50" class="s-cap">graphe composants</text>
+              <g transform="translate(-15 0)">
+                <circle cx="475" cy="190" r="22" fill="#fbf8f1" stroke="#a83727" stroke-width="1.8" class="pulse"/>
+                <text x="471" y="196" class="s-label-sm">0</text>
+                <circle cx="565" cy="190" r="22" fill="#fbf8f1" stroke="#2b5fb0" stroke-width="1.8"/>
+                <text x="561" y="196" class="s-label-sm">1</text>
+                <circle cx="645" cy="190" r="22" fill="#fbf8f1" stroke="#2b5fb0" stroke-width="1.8"/>
+                <text x="641" y="196" class="s-label-sm">2</text>
+                <circle cx="565" cy="278" r="22" fill="#fbf8f1" stroke="#2b5fb0" stroke-width="1.8"/>
+                <text x="561" y="284" class="s-label-sm">3</text>
+                <path d="M497 190 H543" class="s-line" stroke-width="2"/>
+                <path d="M587 190 H623" class="s-line" stroke-width="2"/>
+                <path d="M565 212 V 256" class="s-line" stroke-width="2"/>
+                <text x="508" y="180" class="s-cap">pipe</text>
+                <text x="595" y="180" class="s-cap">pipe</text>
+                <text x="574" y="240" class="s-cap">line</text>
+              </g>
+              <g transform="translate(425 96)">
+                <circle r="4" fill="#fbf8f1" stroke="#a83727" stroke-width="1.4"/>
+                <text x="10" y="3" class="s-small">cible</text>
+                <circle cx="68" r="4" fill="#fbf8f1" stroke="#2b5fb0" stroke-width="1.4"/>
+                <text x="78" y="3" class="s-small">voisin</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 11 REASONER ============ -->
+    <section class="slide" data-screen-label="11 Reasoner">
+      <div>
+        <div class="meta-row"><span class="num">10</span><span class="kicker">Reasoner &amp; Fusion</span><span class="meta-rule"></span></div>
+        <h2>Graph-first, puis un vérificateur full-image.</h2>
+        <ul>
+          <li>Le reasoner répond depuis le graphe ou demande une vérification visuelle.</li>
+          <li>Un vérificateur full-image protège contre un graphe clairsemé ou manquant.</li>
+          <li>Chaque réponse enregistre sa <strong>source</strong> : graphe ou fallback visuel.</li>
+        </ul>
+        <p class="note">Dans la version livrée, la politique de fusion lance toujours le vérificateur et préfère sa réponse &mdash; un comportement que nous mesurons au lieu de le supposer (suite).</p>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Decision</span><span class="dotline"></span><span>Provenance</span></div>
+          <svg viewBox="0 0 860 400" role="img" aria-label="Flux du Reasoner">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+            </defs>
+            <g>
+              <rect x="32" y="72" width="150" height="62" rx="10" class="s-box"/>
+              <text x="46" y="92" class="s-cap">entrée</text>
+              <text x="46" y="114" class="s-label">Question</text>
+            </g>
+            <g>
+              <rect x="32" y="240" width="150" height="62" rx="10" class="s-box"/>
+              <text x="46" y="260" class="s-cap">entrée</text>
+              <text x="46" y="282" class="s-label">Graphe</text>
+              <text x="46" y="297" class="s-small">nœuds + edges</text>
+            </g>
+            <g>
+              <rect x="226" y="156" width="170" height="80" rx="10" class="s-box-soft"/>
+              <text x="240" y="178" class="s-cap">étape 1</text>
+              <text x="240" y="202" class="s-label">Reasoner</text>
+              <text x="240" y="220" class="s-small">tentative graph-first</text>
+            </g>
+            <path d="M182 103 C 200 110 215 140 226 168" class="flow"/>
+            <path d="M182 269 C 200 260 215 230 226 224" class="flow"/>
+            <path d="M396 196 H 432" class="flow"/>
+            <g>
+              <polygon points="510,148 580,196 510,244 440,196" fill="#f6f1e3" stroke="#c9c0a8" stroke-width="1.5"/>
+              <text x="510" y="192" text-anchor="middle" class="s-label-sm">fusion</text>
+              <text x="510" y="208" text-anchor="middle" class="s-label-sm">politique</text>
+              <text x="448" y="186" class="s-cap" fill="#2f7355">graphe</text>
+              <text x="492" y="262" class="s-cap" fill="#b9762a">visuel</text>
+            </g>
+            <g>
+              <rect x="615" y="70" width="128" height="64" rx="10" class="s-box"/>
+              <text x="629" y="90" class="s-cap">source</text>
+              <text x="629" y="113" class="s-label">Graphe</text>
+            </g>
+            <g>
+              <rect x="615" y="266" width="128" height="64" rx="10" class="s-box-soft"/>
+              <text x="629" y="286" class="s-cap">source</text>
+              <text x="629" y="309" class="s-label">Visuel</text>
+            </g>
+            <path d="M555 168 C 578 136 593 108 615 102" class="flow"/>
+            <path d="M555 224 C 578 258 593 292 615 298" class="flow-dash anim-dash"/>
+            <g>
+              <rect x="778" y="145" width="82" height="110" rx="10" class="s-box-soft"/>
+              <text x="819" y="171" text-anchor="middle" class="s-cap">sortie</text>
+              <text x="819" y="199" text-anchor="middle" class="s-label-sm">Réponse</text>
+              <text x="819" y="217" text-anchor="middle" class="s-label-sm">finale</text>
+            </g>
+            <path d="M743 102 C 760 104 772 136 778 174" class="flow"/>
+            <path d="M743 298 C 760 296 772 264 778 226" class="flow"/>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 12 BENCHMARK + PROTOCOL ============ -->
+    <section class="slide" data-screen-label="12 Protocole d'évaluation">
+      <div>
+        <div class="meta-row"><span class="num">11</span><span class="kicker">Évaluation honnête</span><span class="meta-rule"></span></div>
+        <h2>Séparer les configurations avant de comparer.</h2>
+        <ul>
+          <li>Benchmark : <strong>104 questions / 15 diagrammes</strong> (élargi depuis 45, chaque réponse gold vérifiée sur image).</li>
+          <li>Types : comptage 28, identification 44, connectivité 20, spécification 5, anomalie 7.</li>
+          <li>L'évaluateur livré réutilisait la <strong>propre réponse visuelle</strong> du système comme &ldquo;baseline&rdquo; &mdash; pas une vraie comparaison.</li>
+          <li>Nous exécutons trois configs indépendamment : single-shot, graph-only, hybrid.</li>
+        </ul>
+        <p class="note">Décodage greedy (température 0) ; grading par règles pour comptage/spécification, juge LLM sinon ; appels VLM comptés par étape.</p>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Le biais</span><span class="dotline"></span><span>Le correctif</span></div>
+          <svg viewBox="0 0 700 380" role="img" aria-label="Biais et protocole corrigé">
+            <defs>
+              <marker id="arrow" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#1a2540"/></marker>
+              <marker id="arrow-r" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#a83727"/></marker>
+            </defs>
+            <!-- confound box -->
+            <rect x="34" y="44" width="632" height="120" rx="10" fill="none" stroke="#a83727" stroke-width="1.3" stroke-dasharray="4 4"/>
+            <text x="48" y="64" class="s-cap" fill="#a83727">eval livrée · biaisée</text>
+            <g>
+              <rect x="60" y="86" width="150" height="56" rx="8" class="s-box"/>
+              <text x="74" y="108" class="s-label-sm">SchemaSense</text>
+              <text x="74" y="126" class="s-small">réponse hybrid</text>
+            </g>
+            <g>
+              <rect x="300" y="86" width="150" height="56" rx="8" class="s-box"/>
+              <text x="314" y="108" class="s-label-sm">"Baseline"</text>
+              <text x="314" y="126" class="s-small">= réponse visuelle</text>
+            </g>
+            <path d="M210 114 H300" class="flow-red"/>
+            <text x="224" y="106" class="s-cap" fill="#a83727">même appel</text>
+            <g>
+              <rect x="510" y="86" width="130" height="56" rx="8" class="s-box-soft"/>
+              <text x="524" y="108" class="s-label-sm">44 / 45</text>
+              <text x="524" y="126" class="s-small">"identiques"</text>
+            </g>
+            <path d="M450 114 H510" class="flow-soft"/>
+
+            <!-- fixed protocol -->
+            <text x="48" y="200" class="s-cap" fill="#2f7355">notre harness · séparé</text>
+            <g>
+              <rect x="60" y="216" width="180" height="58" rx="8" class="s-box"/>
+              <rect x="60" y="216" width="5" height="58" fill="#6b7280"/>
+              <text x="78" y="238" class="s-label-sm">single-shot</text>
+              <text x="78" y="256" class="s-small">full-image · 1 appel</text>
+            </g>
+            <g>
+              <rect x="260" y="216" width="180" height="58" rx="8" class="s-box"/>
+              <rect x="260" y="216" width="5" height="58" fill="#2b5fb0"/>
+              <text x="278" y="238" class="s-label-sm">graph-only</text>
+              <text x="278" y="256" class="s-small">sans vérificateur</text>
+            </g>
+            <g>
+              <rect x="460" y="216" width="180" height="58" rx="8" class="s-box"/>
+              <rect x="460" y="216" width="5" height="58" fill="#2f7355"/>
+              <text x="478" y="238" class="s-label-sm">hybrid</text>
+              <text x="478" y="256" class="s-small">graph + vérificateur</text>
+            </g>
+            <g>
+              <rect x="60" y="300" width="580" height="52" rx="8" class="s-box-soft"/>
+              <text x="78" y="322" class="s-cap">mesuré par config</text>
+              <text x="78" y="340" class="s-small">accuracy · par type · latence · appels VLM · stats graphe · source réponse</text>
+            </g>
+            <path d="M150 274 V 300" class="flow-dash anim-dash"/>
+            <path d="M350 274 V 300" class="flow-dash anim-dash delay-1"/>
+            <path d="M550 274 V 300" class="flow-dash anim-dash delay-2"/>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 13 RESULTS ============ -->
+    <section class="slide" data-screen-label="13 Résultats">
+      <div>
+        <div class="meta-row"><span class="num">12</span><span class="kicker">Résultats</span><span class="meta-rule"></span></div>
+        <h2>Le graphe ajoute des preuves, pas de l'accuracy.</h2>
+        <ul>
+          <li>Single-shot et hybrid sont ex æquo à <strong>97 / 104</strong> (93.3%).</li>
+          <li>Graph-only est clairement plus faible : <strong>80 / 104</strong> (76.9%).</li>
+          <li>Hybrid choisit la réponse visuelle sur <strong>les 104</strong> &mdash; donc il égale single-shot avec ~10&#215; de latence et 2.8&#215; appels VLM.</li>
+          <li>Le même ordre est répliqué sur l'ancien ensemble de 45 questions.</li>
+        </ul>
+        <p class="note">Sous-ensemble noté par règles (comptage + spécification, n=33), sans biais : 28/33 vs 22/33 vs 28/33.</p>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>104 questions</span><span class="dotline"></span><span>3 configs</span></div>
+          <div class="stat-pair stat-trio" style="margin:.2rem auto .4rem">
+            <div class="stat-card lead">
+              <div class="cap">single-shot</div>
+              <div class="big">97<small>/104</small></div>
+              <div class="sub">0.9&#8201;s · 1.0 appel</div>
+              <div class="bar"><i style="width:93.3%"></i></div>
+            </div>
+            <div class="stat-card warn">
+              <div class="cap">graph-only</div>
+              <div class="big">80<small>/104</small></div>
+              <div class="sub">3.5&#8201;s · 1.8 appels</div>
+              <div class="bar"><i style="width:76.9%"></i></div>
+            </div>
+            <div class="stat-card lead">
+              <div class="cap">hybrid</div>
+              <div class="big">97<small>/104</small></div>
+              <div class="sub">9.0&#8201;s · 2.8 appels</div>
+              <div class="bar"><i style="width:93.3%"></i></div>
+            </div>
+          </div>
+          <svg viewBox="0 0 600 132" role="img" aria-label="Accuracy par type" style="margin-top:.5rem">
+            <text x="0" y="12" class="s-cap">accuracy par type · single-shot vs graph-only</text>
+            <g transform="translate(0 22)" font-family="Helvetica,Arial,sans-serif">
+              <g>
+                <text x="0" y="13" class="s-label-sm">comptage</text>
+                <rect x="120" y="4" width="360" height="11" rx="3" fill="#d9d1bd"/>
+                <rect x="120" y="4" width="296" height="11" rx="3" fill="#1a2540"/>
+                <rect x="120" y="4" width="231" height="11" rx="3" fill="#2b5fb0" opacity=".55"/>
+                <text x="498" y="13" class="s-mono">23·18 / 28</text>
+              </g>
+              <g transform="translate(0 24)">
+                <text x="0" y="13" class="s-label-sm">connectivité</text>
+                <rect x="120" y="4" width="360" height="11" rx="3" fill="#d9d1bd"/>
+                <rect x="120" y="4" width="342" height="11" rx="3" fill="#1a2540"/>
+                <rect x="120" y="4" width="252" height="11" rx="3" fill="#2b5fb0" opacity=".55"/>
+                <text x="498" y="13" class="s-mono">19·14 / 20</text>
+              </g>
+              <g transform="translate(0 48)">
+                <text x="0" y="13" class="s-label-sm">identification</text>
+                <rect x="120" y="4" width="360" height="11" rx="3" fill="#d9d1bd"/>
+                <rect x="120" y="4" width="352" height="11" rx="3" fill="#1a2540"/>
+                <rect x="120" y="4" width="303" height="11" rx="3" fill="#2b5fb0" opacity=".55"/>
+                <text x="498" y="13" class="s-mono">43·37 / 44</text>
+              </g>
+              <g transform="translate(0 72)">
+                <text x="0" y="13" class="s-label-sm">anomalie</text>
+                <rect x="120" y="4" width="360" height="11" rx="3" fill="#d9d1bd"/>
+                <rect x="120" y="4" width="360" height="11" rx="3" fill="#1a2540"/>
+                <rect x="120" y="4" width="360" height="11" rx="3" fill="#2b5fb0" opacity=".55"/>
+                <text x="498" y="13" class="s-mono">7·7 / 7</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 14 WHAT THE GRAPH ADDS ============ -->
+    <section class="slide" data-screen-label="14 Analyse">
+      <div>
+        <div class="meta-row"><span class="num">13</span><span class="kicker">Ce que le graphe apporte</span><span class="meta-rule"></span></div>
+        <h2>Des preuves auditables sur des diagrammes bien structurés.</h2>
+        <ul>
+          <li><strong>100%</strong> des réponses portent une source de provenance enregistrée.</li>
+          <li><strong>61 / 104</strong> (59%) portent aussi un graphe typé + des détections.</li>
+          <li><strong>6 sur 15</strong> diagrammes produisent un graphe vide (notation hors vocabulaire).</li>
+          <li>Erreurs single-shot : surtout du sous-comptage sur les diagrammes denses ; graph-only glisse aussi sur de mauvais matchs de nœuds et des edges manquants.</li>
+        </ul>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Couverture provenance</span><span class="dotline"></span><span>Où le graphe existe</span></div>
+          <svg viewBox="0 0 640 360" role="img" aria-label="Provenance et couverture du graphe">
+            <!-- coverage bar -->
+            <text x="30" y="44" class="s-cap">provenance réponse · 104 questions</text>
+            <rect x="30" y="56" width="580" height="34" rx="6" fill="#d9d1bd"/>
+            <rect x="30" y="56" width="340" height="34" rx="6" fill="#2f7355"/>
+            <text x="48" y="78" style="font:600 12px Helvetica,Arial,sans-serif;fill:#fbf8f1">appuyé graphe · 61</text>
+            <text x="380" y="78" class="s-small" fill="#2a2f3a">fallback visuel · 43</text>
+            <text x="30" y="112" class="s-small">chaque réponse enregistre aussi sa source (graphe / visuel).</text>
+
+            <!-- diagrams grid: 15, 6 empty -->
+            <text x="30" y="156" class="s-cap">graphes par diagramme · 9 remplis, 6 vides</text>
+            <g transform="translate(30 168)">
+              <!-- 15 chips -->
+              <g font-family="Helvetica,Arial,sans-serif">
+                <!-- populated -->
+                <rect x="0"   y="0" width="68" height="46" rx="6" class="s-box-soft"/><rect x="0" y="0" width="5" height="46" fill="#2f7355"/><text x="14" y="20" class="s-small">d3</text><text x="14" y="36" class="s-mono">6n·5e</text>
+                <rect x="78"  y="0" width="68" height="46" rx="6" class="s-box-soft"/><rect x="78" y="0" width="5" height="46" fill="#2f7355"/><text x="92" y="20" class="s-small">d5</text><text x="92" y="36" class="s-mono">10n·2e</text>
+                <rect x="156" y="0" width="68" height="46" rx="6" class="s-box-soft"/><rect x="156" y="0" width="5" height="46" fill="#2f7355"/><text x="170" y="20" class="s-small">d8</text><text x="170" y="36" class="s-mono">29n·20e</text>
+                <rect x="234" y="0" width="68" height="46" rx="6" class="s-box-soft"/><rect x="234" y="0" width="5" height="46" fill="#2f7355"/><text x="248" y="20" class="s-small">d12</text><text x="248" y="36" class="s-mono">33n·18e</text>
+                <rect x="312" y="0" width="68" height="46" rx="6" class="s-box-soft"/><rect x="312" y="0" width="5" height="46" fill="#2f7355"/><text x="326" y="20" class="s-small">d9</text><text x="326" y="36" class="s-mono">4n·1e</text>
+                <rect x="390" y="0" width="68" height="46" rx="6" class="s-box-soft"/><rect x="390" y="0" width="5" height="46" fill="#2f7355"/><text x="404" y="20" class="s-small">d10</text><text x="404" y="36" class="s-mono">7n·3e</text>
+                <rect x="468" y="0" width="68" height="46" rx="6" class="s-box-soft"/><rect x="468" y="0" width="5" height="46" fill="#2f7355"/><text x="482" y="20" class="s-small">d15</text><text x="482" y="36" class="s-mono">10n·1e</text>
+                <!-- empty row -->
+                <rect x="0"   y="56" width="68" height="46" rx="6" class="s-box"/><rect x="0" y="56" width="5" height="46" fill="#a83727"/><text x="14" y="76" class="s-small">d1</text><text x="14" y="92" class="s-mono">vide</text>
+                <rect x="78"  y="56" width="68" height="46" rx="6" class="s-box"/><rect x="78" y="56" width="5" height="46" fill="#a83727"/><text x="92" y="76" class="s-small">d2</text><text x="92" y="92" class="s-mono">vide</text>
+                <rect x="156" y="56" width="68" height="46" rx="6" class="s-box"/><rect x="156" y="56" width="5" height="46" fill="#a83727"/><text x="170" y="76" class="s-small">d6</text><text x="170" y="92" class="s-mono">vide</text>
+                <rect x="234" y="56" width="68" height="46" rx="6" class="s-box"/><rect x="234" y="56" width="5" height="46" fill="#a83727"/><text x="248" y="76" class="s-small">d11</text><text x="248" y="92" class="s-mono">vide</text>
+                <rect x="312" y="56" width="68" height="46" rx="6" class="s-box"/><rect x="312" y="56" width="5" height="46" fill="#a83727"/><text x="326" y="76" class="s-small">d13</text><text x="326" y="92" class="s-mono">vide</text>
+                <rect x="390" y="56" width="68" height="46" rx="6" class="s-box"/><rect x="390" y="56" width="5" height="46" fill="#a83727"/><text x="404" y="76" class="s-small">d14</text><text x="404" y="92" class="s-mono">vide</text>
+                <rect x="468" y="56" width="68" height="46" rx="6" class="s-box-soft"/><rect x="468" y="56" width="5" height="46" fill="#2f7355"/><text x="482" y="76" class="s-small">d4·d7</text><text x="482" y="92" class="s-mono">2n</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 15 THREATS / HONEST SCOPE ============ -->
+    <section class="slide" data-screen-label="15 Menaces">
+      <div>
+        <div class="meta-row"><span class="num">14</span><span class="kicker">Menaces à la validité</span><span class="meta-rule"></span></div>
+        <h2>Ce que l'on peut &mdash; ou non &mdash; affirmer.</h2>
+        <ul>
+          <li><strong>Petit dataset :</strong> 104 questions sur 15 diagrammes, sélectionnés par les auteurs.</li>
+          <li><strong>Auto-jugement :</strong> le même modèle juge 71 réponses ouvertes ; nous rapportons aussi les 33 notées par règles.</li>
+          <li><strong>Pas de ground truth symboles :</strong> précision/rappel des détections pas encore mesurés (protocole fourni).</li>
+          <li><strong>Fusion non sélective :</strong> la politique délègue toujours au vérificateur.</li>
+          <li><strong>Un modèle, une machine :</strong> la latence est indicative ; les chiffres peuvent changer.</li>
+        </ul>
+        <p class="note">Portée : <strong>faisabilité</strong> d'une QA locale avec provenance &mdash; pas état de l'art, robustesse ni généralisation.</p>
+      </div>
+      <div class="visual">
+        <div class="visual-frame">
+          <div class="visual-cap"><span>Menace</span><span class="dotline"></span><span>Ce qui est fait</span></div>
+          <svg viewBox="0 0 660 360" role="img" aria-label="Menaces et atténuations">
+            <g font-family="Helvetica,Arial,sans-serif">
+              <g>
+                <rect x="30" y="34" width="280" height="58" rx="9" class="s-box"/>
+                <text x="46" y="56" class="s-cap" fill="#a83727">menace</text>
+                <text x="46" y="78" class="s-label-sm">Même modèle juge lui-même</text>
+              </g>
+              <path d="M312 63 H360" class="flow"/>
+              <g>
+                <rect x="362" y="34" width="270" height="58" rx="9" class="s-box-soft"/>
+                <text x="378" y="56" class="s-cap" fill="#2f7355">atténuation</text>
+                <text x="378" y="78" class="s-label-sm">Rapporter aussi 33 par règles</text>
+              </g>
+
+              <g>
+                <rect x="30" y="104" width="280" height="58" rx="9" class="s-box"/>
+                <text x="46" y="126" class="s-cap" fill="#a83727">menace</text>
+                <text x="46" y="148" class="s-label-sm">Pas de ground truth symboles</text>
+              </g>
+              <path d="M312 133 H360" class="flow"/>
+              <g>
+                <rect x="362" y="104" width="270" height="58" rx="9" class="s-box-soft"/>
+                <text x="378" y="126" class="s-cap" fill="#2f7355">atténuation</text>
+                <text x="378" y="148" class="s-label-sm">Scorer IoU + plan annotation</text>
+              </g>
+
+              <g>
+                <rect x="30" y="174" width="280" height="58" rx="9" class="s-box"/>
+                <text x="46" y="196" class="s-cap" fill="#a83727">menace</text>
+                <text x="46" y="218" class="s-label-sm">Eval livrée biaisée</text>
+              </g>
+              <path d="M312 203 H360" class="flow"/>
+              <g>
+                <rect x="362" y="174" width="270" height="58" rx="9" class="s-box-soft"/>
+                <text x="378" y="196" class="s-cap" fill="#2f7355">atténuation</text>
+                <text x="378" y="218" class="s-label-sm">Harness configs séparées</text>
+              </g>
+
+              <g>
+                <rect x="30" y="244" width="280" height="58" rx="9" class="s-box"/>
+                <text x="46" y="266" class="s-cap" fill="#a83727">menace</text>
+                <text x="46" y="288" class="s-label-sm">Non-déterminisme greedy</text>
+              </g>
+              <path d="M312 273 H360" class="flow"/>
+              <g>
+                <rect x="362" y="244" width="270" height="58" rx="9" class="s-box-soft"/>
+                <text x="378" y="266" class="s-cap" fill="#2f7355">atténuation</text>
+                <text x="378" y="288" class="s-label-sm">Répliqué 45 &#8594; 104 questions</text>
+              </g>
+
+              <g>
+                <rect x="30" y="314" width="602" height="34" rx="9" fill="none" stroke="#c9c0a8" stroke-width="1.2" stroke-dasharray="3 3"/>
+                <text x="46" y="335" class="s-small">Suite : fusion sélective · annotation symbol/edge · ablations no-tiling &amp; no-connector · juge externe</text>
+              </g>
+            </g>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 16 CLOSING ============ -->
+    <section class="slide single" data-screen-label="16 Clôture">
+      <div class="hero">
+        <div class="meta-row"><span class="num">15</span><span class="kicker">Clôture</span><span class="meta-rule"></span></div>
+        <h2>Un pipeline diagram-QA local avec provenance &mdash; évalué honnêtement.</h2>
+        <p class="lede">Une baseline locale solide répond à la plupart des questions ; SchemaSense l'égale et ajoute une trace de preuves inspectable, avec un bilan clair de ce que le graphe ajoute ou non.</p>
+        <ul>
+          <li>Inférence locale avec un Qwen3-VL quantisé via llama.cpp.</li>
+          <li>Détections, graphe typé et source de réponse enregistrée à chaque exécution.</li>
+          <li>Évaluation corrigée et reproductible qui sépare les configurations.</li>
+        </ul>
+        <div class="meta-grid" style="margin-top:1.8rem">
+          <div class="meta-card">
+            <div class="cap">Accuracy</div>
+            <div class="val">97 / 104</div>
+            <div class="sub">single-shot = hybrid (93.3%)</div>
+          </div>
+          <div class="meta-card">
+            <div class="cap">Preuves</div>
+            <div class="val">100% provenance</div>
+            <div class="sub">59% appuyé graphe</div>
+          </div>
+          <div class="meta-card">
+            <div class="cap">Reproductible</div>
+            <div class="val">experiments/</div>
+            <div class="sub">scripts · tableaux · figures</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>
+    <div class="controls">
+      <button id="prev" type="button" aria-label="Slide précédente">
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.5 2 L3 6 L7.5 10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Préc
+      </button>
+      <button id="next" type="button" aria-label="Slide suivante">
+        Suiv
+        <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2 L9 6 L4.5 10" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span id="count">01 / 16</span>
+    </div>
+    <div class="dots" id="dots" aria-label="Points des slides"></div>
+  </footer>
+</div>
+
+<script>
+  const slides = Array.from(document.querySelectorAll(".slide"));
+  const dotsEl = document.getElementById("dots");
+  const countEl = document.getElementById("count");
+  const progress = document.getElementById("progressBar");
+  let current = 0;
+
+  slides.forEach((_, i) => {
+    const dot = document.createElement("button");
+    dot.className = "dot";
+    dot.type = "button";
+    dot.setAttribute("aria-label", "Aller à la slide " + (i + 1));
+    dot.addEventListener("click", () => show(i));
+    dotsEl.appendChild(dot);
+  });
+
+  const pad = (n) => String(n).padStart(2, "0");
+
+  function show(index){
+    current = Math.max(0, Math.min(slides.length - 1, index));
+    slides.forEach((s, i) => s.classList.toggle("active", i === current));
+    Array.from(dotsEl.children).forEach((d, i) => d.classList.toggle("active", i === current));
+    countEl.textContent = pad(current + 1) + " / " + pad(slides.length);
+    progress.style.width = (((current + 1) / slides.length) * 100) + "%";
+    try { history.replaceState(null, "", "#" + (current + 1)); } catch(e){}
+  }
+
+  document.getElementById("prev").addEventListener("click", () => show(current - 1));
+  document.getElementById("next").addEventListener("click", () => show(current + 1));
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight" || e.key === " " || e.key === "PageDown") { e.preventDefault(); show(current + 1); }
+    else if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); show(current - 1); }
+    else if (e.key === "Home") show(0);
+    else if (e.key === "End") show(slides.length - 1);
+  });
+
+  let touchStart = null;
+  window.addEventListener("touchstart", (e) => { touchStart = e.touches[0].clientX; }, { passive: true });
+  window.addEventListener("touchend", (e) => {
+    if (touchStart == null) return;
+    const dx = e.changedTouches[0].clientX - touchStart;
+    if (Math.abs(dx) > 50) show(current + (dx < 0 ? 1 : -1));
+    touchStart = null;
+  });
+
+  const hashIndex = parseInt((location.hash || "").slice(1), 10);
+  if (!isNaN(hashIndex) && hashIndex >= 1 && hashIndex <= slides.length) show(hashIndex - 1);
+  else show(0);
+</script>
+
+<!-- =================== TWEAKS PANEL =================== -->
+<div id="tweaks-panel" role="dialog" aria-label="Réglages">
+  <div class="tw-head" id="twHead">
+    <span class="tw-title">Réglages</span>
+    <button class="tw-close" id="twClose" type="button" aria-label="Fermer les réglages">&#10005;</button>
+  </div>
+  <div class="tw-body">
+    <div class="tw-section">
+      <div class="tw-label">Thème</div>
+      <div class="tw-row" data-tw="theme">
+        <button class="tw-chip" data-val="paper">Papier</button>
+        <button class="tw-chip" data-val="slate">Ardoise</button>
+        <button class="tw-chip" data-val="mono">Mono</button>
+      </div>
+    </div>
+    <div class="tw-section">
+      <div class="tw-label">Accent</div>
+      <div class="tw-row" data-tw="accent">
+        <button class="tw-swatch" data-val="navy"   style="background:#1a2540" aria-label="Bleu marine"></button>
+        <button class="tw-swatch" data-val="amber"  style="background:#a85e1a" aria-label="Ambre"></button>
+        <button class="tw-swatch" data-val="forest" style="background:#27563f" aria-label="Forêt"></button>
+        <button class="tw-swatch" data-val="rust"   style="background:#8a2f23" aria-label="Rouille"></button>
+      </div>
+    </div>
+    <div class="tw-section">
+      <div class="tw-label">Titres</div>
+      <div class="tw-row" data-tw="heading">
+        <button class="tw-chip" data-val="serif">Serif</button>
+        <button class="tw-chip" data-val="sans">Sans</button>
+      </div>
+    </div>
+    <div class="tw-section">
+      <div class="tw-label">Densité</div>
+      <div class="tw-row" data-tw="density">
+        <button class="tw-chip" data-val="compact">Compact</button>
+        <button class="tw-chip" data-val="regular">Normal</button>
+        <button class="tw-chip" data-val="roomy">Aéré</button>
+      </div>
+    </div>
+    <div class="tw-section">
+      <div class="tw-label">Masquer</div>
+      <div class="tw-toggle-row"><span>Grain papier</span><button class="tw-toggle" data-tw="grain" type="button" aria-label="Basculer le grain"></button></div>
+      <div class="tw-toggle-row"><span>Animations</span><button class="tw-toggle" data-tw="anim" type="button" aria-label="Basculer les animations"></button></div>
+      <div class="tw-toggle-row"><span>Cadres visuels</span><button class="tw-toggle" data-tw="frame" type="button" aria-label="Basculer les cadres"></button></div>
+      <div class="tw-toggle-row"><span>Numéros slides</span><button class="tw-toggle" data-tw="num" type="button" aria-label="Basculer les numéros"></button></div>
+      <div class="tw-toggle-row"><span>Barre progrès</span><button class="tw-toggle" data-tw="progress" type="button" aria-label="Basculer la progression"></button></div>
+      <div class="tw-toggle-row"><span>Points slides</span><button class="tw-toggle" data-tw="dots" type="button" aria-label="Basculer les points"></button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+    "theme": "paper",
+    "accent": "forest",
+    "heading": "serif",
+    "density": "regular",
+    "grain": true,
+    "anim": true,
+    "frame": true,
+    "num": true,
+    "progress": true,
+    "dots": true
+  }/*EDITMODE-END*/;
+
+  const tweaks = Object.assign({}, TWEAK_DEFAULTS);
+  const panel = document.getElementById("tweaks-panel");
+
+  function applyTweaks(){
+    const b = document.body;
+    b.classList.remove("theme-paper","theme-slate","theme-mono");
+    b.classList.add("theme-" + tweaks.theme);
+    b.classList.remove("accent-navy","accent-amber","accent-forest","accent-rust");
+    b.classList.add("accent-" + tweaks.accent);
+    b.classList.toggle("heading-sans", tweaks.heading === "sans");
+    b.classList.remove("density-compact","density-regular","density-roomy");
+    b.classList.add("density-" + tweaks.density);
+    b.classList.toggle("no-grain", !tweaks.grain);
+    b.classList.toggle("no-anim", !tweaks.anim);
+    b.classList.toggle("no-frame", !tweaks.frame);
+    b.classList.toggle("no-num", !tweaks.num);
+    b.classList.toggle("no-progress", !tweaks.progress);
+    b.classList.toggle("no-dots", !tweaks.dots);
+    syncControls();
+  }
+
+  function syncControls(){
+    panel.querySelectorAll("[data-tw]").forEach((group) => {
+      const key = group.dataset.tw;
+      if (group.classList.contains("tw-toggle")){
+        group.classList.toggle("on", !!tweaks[key]);
+      } else {
+        group.querySelectorAll(".tw-chip,.tw-swatch").forEach((b) => {
+          b.classList.toggle("active", b.dataset.val === tweaks[key]);
+        });
+      }
+    });
+  }
+
+  function setTweak(key, value){
+    tweaks[key] = value;
+    applyTweaks();
+    try{
+      window.parent.postMessage({type:"__edit_mode_set_keys", edits:{[key]: value}}, "*");
+    }catch(e){}
+  }
+
+  panel.querySelectorAll("[data-tw]").forEach((group) => {
+    if (group.classList.contains("tw-toggle")) return;
+    group.querySelectorAll(".tw-chip,.tw-swatch").forEach((btn) => {
+      btn.addEventListener("click", () => setTweak(group.dataset.tw, btn.dataset.val));
+    });
+  });
+  panel.querySelectorAll(".tw-toggle[data-tw]").forEach((btn) => {
+    btn.addEventListener("click", () => setTweak(btn.dataset.tw, !tweaks[btn.dataset.tw]));
+  });
+
+  applyTweaks();
+
+  (function(){
+    const head = document.getElementById("twHead");
+    let dx=0, dy=0, dragging=false;
+    head.addEventListener("mousedown", (e)=>{
+      dragging=true;
+      const r=panel.getBoundingClientRect();
+      dx=e.clientX-r.left; dy=e.clientY-r.top;
+      panel.style.right="auto"; panel.style.bottom="auto";
+      document.body.style.userSelect="none";
+    });
+    window.addEventListener("mousemove", (e)=>{
+      if(!dragging) return;
+      panel.style.left = Math.max(4, Math.min(window.innerWidth - panel.offsetWidth - 4, e.clientX - dx)) + "px";
+      panel.style.top  = Math.max(4, Math.min(window.innerHeight - panel.offsetHeight - 4, e.clientY - dy)) + "px";
+    });
+    window.addEventListener("mouseup", ()=>{ dragging=false; document.body.style.userSelect=""; });
+  })();
+
+  window.addEventListener("message", (e) => {
+    const d = e.data || {};
+    if (d.type === "__activate_edit_mode") panel.classList.add("open");
+    if (d.type === "__deactivate_edit_mode") panel.classList.remove("open");
+  });
+  document.getElementById("twClose").addEventListener("click", () => {
+    panel.classList.remove("open");
+    try{ window.parent.postMessage({type:"__edit_mode_dismissed"}, "*"); }catch(_){}
+  });
+  try{ window.parent.postMessage({type:"__edit_mode_available"}, "*"); }catch(_){}
+</script>
+</body>
+</html>
