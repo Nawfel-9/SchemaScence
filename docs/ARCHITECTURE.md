@@ -392,7 +392,7 @@ Written to `outputs/eval/results.json`:
 | File | What it does | Main inputs | Main outputs |
 |---|---|---|---|
 | `docs/ARCHITECTURE.md` | This beginner architecture guide. | Source code and project structure. | Human-readable system explanation. |
-| `docs/schemasense_presentation_en.html`, `docs/schemasense_presentation_fr.html` | Single-file HTML presentation deck. | Browser. | Slides for demo/defense. |
+| `docs/public/presentation/index.html`, `docs/public/presentation/fr/index.html` | Single-file HTML presentation deck. | Browser. | Slides for demo/defense. |
 | `docs/schemasense_rapport.pdf` | PDF academic-style report. | PDF viewer. | Written report artifact. |
 
 ### Source Package
