@@ -11,8 +11,9 @@ No cloud APIs, LangChain, LangGraph, Streamlit, or React are required.
 ## Documentation
 
 - [Beginner architecture guide](docs/ARCHITECTURE.md): file-by-file explanation with inputs, outputs, behavior, and flowcharts.
-- [HTML presentation](docs/schemasense_presentation.html): single-file slide deck for the project demo.
-- [PDF report](docs/schemasense.pdf): academic-style project report.
+- HTML presentation ([English](docs/schemasense_presentation_en.html), [French](docs/schemasense_presentation_fr.html)): single-file slide deck for the project demo.
+- [PDF report](docs/schemasense_rapport.pdf): academic-style project report.
+- Research paper ([English](docs/research_paper_en.pdf), [French](docs/research_paper_fr.pdf)).
 - [Image assets](docs/img/): README screenshots, logo, and banner.
 
 ## What The App Does
@@ -102,8 +103,9 @@ web/demo/
 docs/
   ARCHITECTURE.md        Beginner file-by-file architecture guide
   img/                   README screenshots, logo, and banner
-  schemasense.pdf        Project report
-  schemasense_presentation.html
+  schemasense_rapport.pdf
+                         Project report
+  schemasense_presentation_en.html, schemasense_presentation_fr.html
 
 data/
   diagrams/              Sample diagrams
@@ -284,7 +286,7 @@ After an analysis run, the answer card shows the final answer, confidence, timin
 2. Click **Run comparison**.
 3. Watch progress over the full question set.
 4. Click **Stop** if you want to halt after the current question finishes.
-5. Review SchemaSense vs baseline accuracy, average timing, recent rows, and per-type breakdown.
+5. Review SchemaSense, graph-only and baseline accuracy, average timing, recent rows, and per-type breakdown.
 
 The comparison writes:
 
@@ -296,7 +298,7 @@ outputs/results_table.md
 
 ![SchemaSense comparison tab](./docs/img/3.png)
 
-The Comparison tab runs the full question set and tracks SchemaSense against the single-shot baseline with progress, average timing, recent rows, and per-type summary once rows are available.
+The Comparison tab runs the full question set and tracks SchemaSense, its graph answer alone and the single-shot baseline with progress, average timing, recent rows, and per-type summary once rows are available.
 
 ## Visual Assets
 
@@ -316,13 +318,13 @@ python eval.py
 
 This runs all questions in `data/questions.json`, compares SchemaSense with the baseline, grades answers, and writes output files under `outputs/`.
 
-> **Note on the `eval.py` comparison.** In `eval.py` (and the web Comparison tab) the
-> "baseline" reuses SchemaSense's own full-image visual answer, which the hybrid selector
-> also returns as the final answer. The SchemaSense and baseline columns are therefore
-> produced by the same model call and are not a valid comparison. For a corrected,
-> separated evaluation (single-shot vs graph-only vs hybrid) with per-stage cost and
-> provenance metrics, use the research evaluation package in `experiments/` (see
-> `experiments/README.md`).
+> **Reading the comparison.** `eval.py` and the web Comparison tab grade three answers per
+> question: the full SchemaSense pipeline, its graph answer alone, and a separate single-shot
+> baseline call. On the 104 questions, the full pipeline and the baseline both score 97
+> (93.3%) and the graph alone scores 80 (76.9%), while the pipeline takes about 9 s per
+> question against 0.9 s (`paper/tables/ablation_summary.md`). The pipeline takes its final
+> answer from the same full-image prompt as the baseline whenever that prompt gives one, so it
+> adds an inspectable graph, not accuracy. `experiments/` also measures cost per stage.
 
 ## Research Paper and Rigorous Evaluation
 

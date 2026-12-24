@@ -312,8 +312,10 @@ function renderEvaluation(job = {}) {
   $("evalCurrentQuestion").textContent = job.current_question || "Run the benchmark to compare SchemaSense against the single-shot baseline.";
 
   $("evalSchemaScore").textContent = `${summary.schemasense_correct || 0} / ${completed || total || 0}`;
+  $("evalGraphScore").textContent = `${summary.graph_correct || 0} / ${completed || total || 0}`;
   $("evalBaselineScore").textContent = `${summary.baseline_correct || 0} / ${completed || total || 0}`;
   $("evalSchemaMeta").textContent = `${Number(summary.schemasense_accuracy || 0).toFixed(1)}% · ${summary.schemasense_avg_seconds || 0}s avg`;
+  $("evalGraphMeta").textContent = `${Number(summary.graph_accuracy || 0).toFixed(1)}% · ${summary.graph_avg_seconds || 0}s avg`;
   $("evalBaselineMeta").textContent = `${Number(summary.baseline_accuracy || 0).toFixed(1)}% · ${summary.baseline_avg_seconds || 0}s avg`;
   $("evalLeader").textContent = summary.leader || "Pending";
 
@@ -348,6 +350,7 @@ function renderEvalTypeBreakdown(rows, show) {
     <div class="type-row">
       <span>${escapeHtml(row.type)}</span>
       <span class="mono">SchemaSense ${escapeHtml(row.schemasense)}/${escapeHtml(row.total)}</span>
+      <span class="mono">Graph ${escapeHtml(row.graph)}/${escapeHtml(row.total)}</span>
       <span class="mono">Baseline ${escapeHtml(row.baseline)}/${escapeHtml(row.total)}</span>
     </div>
   `).join("");
@@ -365,6 +368,7 @@ function renderEvalRows(rows) {
       <span class="mono">${escapeHtml(row.id || "")} · ${escapeHtml(row.diagram || "")}</span>
       <span>${escapeHtml(row.question || "")}</span>
       <span class="${row.ss_correct ? "ok" : "no"}">SS ${row.ss_correct ? "YES" : "NO"}</span>
+      <span class="${row.graph_correct ? "ok" : "no"}">GR ${row.graph_correct ? "YES" : "NO"}</span>
       <span class="${row.bl_correct ? "ok" : "no"}">BL ${row.bl_correct ? "YES" : "NO"}</span>
     </div>
   `).join("");

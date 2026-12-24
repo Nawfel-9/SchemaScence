@@ -44,14 +44,13 @@ conda run -n SS python experiments/detection_eval.py         # after annotating,
 
 ## Why a new harness instead of `eval.py`?
 
-`eval.py` and the web evaluator (`src/api_server.py`) set the "baseline" to the
-system's own full-image visual answer (`_baseline_from_schemasense*`). Because the
-hybrid selector returns that same visual answer in almost all cases, the shipped
-`outputs/results_table.md` shows identical SchemaSense and baseline predictions on all
-45 questions. That comparison is confounded: both columns come from one VLM call.
-`run_ablations.py` runs each configuration separately so the comparison is real, and it
-additionally records per-stage cost and provenance. `eval.py` is left untouched as a
-faithful record of the shipped behavior.
+Originally, `eval.py` and the web evaluator (`src/api_server.py`) set the "baseline" to the
+system's own full-image visual answer. Because the hybrid selector returns that same answer in
+almost all cases, both columns came from one VLM call and the comparison was confounded.
+
+Both now call the baseline separately and also grade the graph answer alone. `run_ablations.py`
+remains the reference for the paper: it runs each configuration on its own and records the
+number of VLM calls and the provenance of each answer.
 
 ## Notes on determinism and cost
 

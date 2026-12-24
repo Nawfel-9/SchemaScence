@@ -77,6 +77,7 @@ if str(ROOT) not in sys.path:
 
 app = FastAPI(title="SchemaSense Local Demo")
 app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
+OUTPUTS_DIR.mkdir(exist_ok=True)  # not in the repository, so missing on a fresh clone
 app.mount("/outputs", StaticFiles(directory=OUTPUTS_DIR), name="outputs")
 
 
@@ -282,15 +283,18 @@ def _eval_summary(rows: list[dict[str, Any]], total: int | None = None) -> dict[
     total_questions = total if total is not None else len(rows)
     completed = len(rows)
     ss_correct = sum(1 for row in rows if row.get("ss_correct"))
+    graph_correct = sum(1 for row in rows if row.get("graph_correct"))
     bl_correct = sum(1 for row in rows if row.get("bl_correct"))
     ss_seconds = sum(float(row.get("ss_seconds") or 0) for row in rows)
+    graph_seconds = sum(float(row.get("graph_seconds") or 0) for row in rows)
     bl_seconds = sum(float(row.get("bl_seconds") or 0) for row in rows)
     by_type: dict[str, dict[str, int]] = {}
     for row in rows:
         qtype = str(row.get("type") or "unknown")
-        bucket = by_type.setdefault(qtype, {"total": 0, "schemasense": 0, "baseline": 0})
+        bucket = by_type.setdefault(qtype, {"total": 0, "schemasense": 0, "graph": 0, "baseline": 0})
         bucket["total"] += 1
         bucket["schemasense"] += 1 if row.get("ss_correct") else 0
+        bucket["graph"] += 1 if row.get("graph_correct") else 0
         bucket["baseline"] += 1 if row.get("bl_correct") else 0
 
     if ss_correct > bl_correct:
@@ -306,10 +310,13 @@ def _eval_summary(rows: list[dict[str, Any]], total: int | None = None) -> dict[
         "completed": completed,
         "total": total_questions,
         "schemasense_correct": ss_correct,
+        "graph_correct": graph_correct,
         "baseline_correct": bl_correct,
         "schemasense_accuracy": round(ss_correct / completed * 100, 1) if completed else 0.0,
+        "graph_accuracy": round(graph_correct / completed * 100, 1) if completed else 0.0,
         "baseline_accuracy": round(bl_correct / completed * 100, 1) if completed else 0.0,
         "schemasense_avg_seconds": round(ss_seconds / completed, 2) if completed else 0.0,
+        "graph_avg_seconds": round(graph_seconds / completed, 2) if completed else 0.0,
         "baseline_avg_seconds": round(bl_seconds / completed, 2) if completed else 0.0,
         "leader": leader,
         "by_type": [
@@ -333,7 +340,7 @@ def _write_eval_artifacts(rows: list[dict[str, Any]], final: bool = False) -> di
 
 
 def _run_eval_comparison() -> None:
-    from eval import grade
+    from eval import grade_row
     from src.baseline import baseline_answer
     from src.orchestrator import schemasense
 
@@ -348,7 +355,6 @@ def _run_eval_comparison() -> None:
                 break
 
             question = str(item.get("question", ""))
-            gold = str(item.get("answer", ""))
             qtype = str(item.get("type", ""))
             image_path = DIAGRAMS_DIR / str(item.get("diagram", ""))
             row_started = time.perf_counter()
@@ -367,23 +373,11 @@ def _run_eval_comparison() -> None:
                 stop_requested=EVAL_STOP_EVENT.is_set(),
             )
 
-            bl = _baseline_from_schemasense_result(ss) or baseline_answer(str(image_path), question)
+            bl = baseline_answer(str(image_path), question)
             _set_eval_state(current_stage="Judging", elapsed_seconds=round(time.perf_counter() - started, 1))
 
-            ss_correct, ss_judge = grade(question, gold, ss["answer"], qtype)
-            bl_correct, bl_judge = grade(question, gold, bl["answer"], qtype)
-            row = {
-                **item,
-                "predicted_ss": ss["answer"],
-                "predicted_bl": bl["answer"],
-                "ss_correct": ss_correct,
-                "bl_correct": bl_correct,
-                "ss_judge": ss_judge,
-                "bl_judge": bl_judge,
-                "ss_seconds": ss.get("timing", {}).get("total_seconds", 0),
-                "bl_seconds": bl.get("elapsed_seconds", 0),
-                "elapsed_seconds": round(time.perf_counter() - row_started, 3),
-            }
+            row = grade_row(item, ss, bl)
+            row["elapsed_seconds"] = round(time.perf_counter() - row_started, 3)
             rows.append(row)
             outputs = _write_eval_artifacts(rows, final=False)
             _set_eval_state(
@@ -426,20 +420,6 @@ def _run_eval_comparison() -> None:
             summary=_eval_summary(rows, len(questions)),
             outputs=outputs,
         )
-
-
-def _baseline_from_schemasense_result(result: dict[str, Any]) -> dict[str, Any] | None:
-    visual = result.get("visual_answer") if isinstance(result, dict) else None
-    if not isinstance(visual, dict):
-        return None
-    answer = str(visual.get("answer", "")).strip()
-    if not answer:
-        return None
-    timing = result.get("timing", {}) if isinstance(result.get("timing"), dict) else {}
-    return {
-        "answer": answer,
-        "elapsed_seconds": visual.get("elapsed_seconds", timing.get("visual_fallback_seconds", 0)),
-    }
 
 
 def _detection_percent_bbox(detection: dict[str, Any], image_size: tuple[int, int]) -> list[float] | None:
@@ -723,11 +703,9 @@ async def analyze(request: Request):
         ]
         baseline = None
         if compare_baseline:
-            baseline = _baseline_from_schemasense_result(orchestrated)
-            if baseline is None:
-                from src.baseline import baseline_answer
+            from src.baseline import baseline_answer
 
-                baseline = baseline_answer(str(analysis_path), question)
+            baseline = baseline_answer(str(analysis_path), question)
         files = output_files()
         result = {
             "ok": True,

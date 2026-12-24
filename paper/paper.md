@@ -435,7 +435,7 @@ We evaluate three independently executed configurations via
 (`_baseline_from_schemasense*`). Because the hybrid answer is itself the visual answer in
 almost all cases, the shipped `outputs/results_table.md` shows identical SchemaSense and
 baseline predictions on all 45 questions (44/45 each). Our harness instead runs each
-configuration separately so the comparison is meaningful.
+configuration separately so the comparison is meaningful. Both evaluators have since been changed to call the baseline separately and to grade the graph answer alone.
 
 Additional ablations (no-tiling, no-connector, tile-size/overlap sweeps, prompt variants)
 are **not yet run**; they require regenerating detections under modified settings. We

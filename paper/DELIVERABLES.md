@@ -43,7 +43,8 @@ publication. Every quantitative claim in `paper/paper.md` traces to a file liste
   per-configuration VLM-call accounting; does not change model output.
 
 `eval.py`, `src/orchestrator.py`, and the agents were **not** modified, so the shipped
-behavior (including the evaluation confound we document) remains faithfully reproducible.
+behavior (including the evaluation confound we document) was preserved for these runs. `eval.py`
+and the web evaluator were corrected afterwards.
 
 ## 3. Experiments actually run
 

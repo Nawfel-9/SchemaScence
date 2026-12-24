@@ -638,7 +638,7 @@ textarea:focus {
 /* ──────────────── Scoreboard ──────────────── */
 .eval-scoreboard {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
 }
 
@@ -667,7 +667,7 @@ textarea:focus {
 .type-row,
 .eval-row {
   display: grid;
-  grid-template-columns: minmax(8rem, 1fr) auto auto;
+  grid-template-columns: minmax(8rem, 1fr) auto auto auto;
   gap: 0.75rem;
   align-items: baseline;
   padding: 0.5rem 0.35rem;
@@ -688,7 +688,7 @@ textarea:focus {
 .eval-row span { min-width: 0; }
 
 .eval-row {
-  grid-template-columns: minmax(7rem, 0.7fr) minmax(0, 1.7fr) auto auto;
+  grid-template-columns: minmax(7rem, 0.7fr) minmax(0, 1.7fr) auto auto auto;
   font-size: 0.9rem;
 }
 

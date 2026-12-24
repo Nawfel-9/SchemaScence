@@ -2,11 +2,11 @@
 
 Motivation
 ----------
-The shipped evaluator (eval.py) and the web comparison reuse SchemaSense's own
-full-image visual answer as the "baseline" (see eval.py:_baseline_from_schemasense
-and orchestrator._hybrid_answer). Because the hybrid selector almost always
-returns that visual answer, the reported "SchemaSense" and "baseline" columns are
-produced by the *same* VLM call and cannot be compared. This harness instead runs
+The original evaluator (eval.py) and web comparison reused SchemaSense's own
+full-image visual answer as the "baseline" (see orchestrator._hybrid_answer; both
+have since been changed to call the baseline separately). Because the hybrid selector almost always
+returns that visual answer, their "SchemaSense" and "baseline" columns were
+produced by the *same* VLM call and could not be compared. This harness instead runs
 each configuration independently so the comparison is real.
 
 Configurations

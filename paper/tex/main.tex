@@ -459,7 +459,7 @@ The repository's \code{eval.py} and the web evaluator (\code{api\_server.py}) se
 (\code{\_baseline\_from\_schemasense*}). Because the hybrid answer is itself the visual
 answer in almost all cases, the shipped \code{outputs/results\_table.md} shows identical
 SchemaSense and baseline predictions on all 45 questions ($44/45$ each). Our harness instead
-runs each configuration separately so the comparison is meaningful. Additional ablations
+runs each configuration separately so the comparison is meaningful. Both evaluators have since been changed to call the baseline separately and to grade the graph answer alone. Additional ablations
 (no-tiling, no-connector, tile-size/overlap sweeps, prompt variants) are \emph{not yet run};
 they require regenerating detections under modified settings, and we specify them as future
 work rather than report fabricated numbers.

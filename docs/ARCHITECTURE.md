@@ -99,7 +99,7 @@ flowchart TD
     B --> C[Background evaluation thread]
     C --> D[For each row in data/questions.json]
     D --> E[Run SchemaSense]
-    D --> F[Run or reuse baseline]
+    D --> F[Run baseline separately]
     E --> G[Grade answer]
     F --> G
     G --> H[Update eval state]
@@ -364,10 +364,14 @@ Written to `outputs/eval/results.json`:
   "id": "q01",
   "diagram": "1.png",
   "predicted_ss": "2",
+  "predicted_graph": "3",
   "predicted_bl": "2",
   "ss_correct": true,
+  "graph_correct": false,
   "bl_correct": true,
+  "ss_source": "visual_fallback",
   "ss_seconds": 18.2,
+  "graph_seconds": 12.8,
   "bl_seconds": 5.4
 }
 ```
@@ -388,8 +392,8 @@ Written to `outputs/eval/results.json`:
 | File | What it does | Main inputs | Main outputs |
 |---|---|---|---|
 | `docs/ARCHITECTURE.md` | This beginner architecture guide. | Source code and project structure. | Human-readable system explanation. |
-| `docs/schemasense_presentation.html` | Single-file HTML presentation deck. | Browser. | Slides for demo/defense. |
-| `docs/schemasense.pdf` | PDF academic-style report. | PDF viewer. | Written report artifact. |
+| `docs/schemasense_presentation_en.html`, `docs/schemasense_presentation_fr.html` | Single-file HTML presentation deck. | Browser. | Slides for demo/defense. |
+| `docs/schemasense_rapport.pdf` | PDF academic-style report. | PDF viewer. | Written report artifact. |
 
 ### Source Package
 
@@ -1007,7 +1011,7 @@ sequenceDiagram
     API->>Eval: start background thread
     loop each question
         Eval->>Eval: run SchemaSense
-        Eval->>Eval: run/reuse baseline
+        Eval->>Eval: run baseline separately
         Eval->>Eval: grade answers
         Eval->>Files: write partial.json
     end

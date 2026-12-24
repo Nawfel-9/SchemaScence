@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from src.agents.spotter import _normalize_bbox
 from src.agents.spotter import _refine_symbols_with_image
@@ -28,7 +28,9 @@ class SpotterBBoxNormalizationTests(unittest.TestCase):
         self.assertIsNone(_normalize_bbox([10, 10, 10.1, 12]))
 
     def test_geometry_refines_motor_body_on_simple_fixture(self) -> None:
-        image = Image.open("data/diagrams/test.png")
+        # A motor body above and wider than the rough box given by the model.
+        image = Image.new("RGB", (200, 280), "white")
+        ImageDraw.Draw(image).rectangle([74, 50, 168, 132], outline="black", width=3)
         symbols = [
             {
                 "symbol_type": "motor",
