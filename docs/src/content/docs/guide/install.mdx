@@ -1,0 +1,68 @@
+---
+title: Install and run
+description: Start the model, then the application.
+---
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+You need Python 3.11 or newer and [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md). A graphics card with at least 12 GB of memory is recommended. The commands are for PowerShell.
+
+<Steps>
+
+1. **Install the application**
+
+   ```powershell
+   git clone https://github.com/Nawfel-9/SchemaScence
+   cd SchemaScence
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+
+2. **Install llama.cpp**
+
+   ```powershell
+   winget install llama.cpp
+   ```
+
+3. **Get the model**
+
+   Download the two files from [Qwen on Hugging Face](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) and place them in `models/qwen3-vl-8b-q8/`: `Qwen3VL-8B-Instruct-Q8_0.gguf` and `mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf`.
+
+4. **Start the model**, and leave this window open
+
+   ```powershell
+   llama-server `
+     -m models/qwen3-vl-8b-q8/Qwen3VL-8B-Instruct-Q8_0.gguf `
+     --mmproj models/qwen3-vl-8b-q8/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf `
+     --host 127.0.0.1 --port 8080 --ctx-size 8192 --n-gpu-layers 999
+   ```
+
+5. **Start the application** in a second window
+
+   ```powershell
+   python src/api_server.py
+   ```
+
+   Open `http://127.0.0.1:7860`.
+
+</Steps>
+
+## Ask a question
+
+In the **Analyze** tab, choose a sample or upload an image (PNG, JPG, WEBP, BMP or TIFF, up to 20 MB), write a question and press **Analyze**. The page shows the answer, its source, the symbols found and the graph.
+
+The **Comparison** tab runs the whole test set and shows the scores of the complete system, of the graph alone and of the picture alone.
+
+<Aside title="The application says that llama.cpp is offline">
+Check that the window of step 4 is still open and that `http://127.0.0.1:8080/v1/models` answers in a browser.
+</Aside>
+
+## Optional settings
+
+Write them in a file named `.env`:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `LLAMA_CPP_BASE_URL` | `http://127.0.0.1:8080/v1` | address of the model |
+| `VLM_MODEL` | `local-vlm` | name sent to the server |
+| `VLM_TIMEOUT_SECONDS` | 75 | longest wait for one reply |

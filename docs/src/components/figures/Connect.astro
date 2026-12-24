@@ -1,0 +1,18 @@
+---
+import Fig from '../Fig.astro';
+---
+<Fig n={4} h={250} alt="Around one symbol, the program cuts out a region, numbers the neighbours and asks which are connected.">
+  <Fragment slot="art">
+    <text x="0" y="18" class="p">a</text><text x="16" y="18" class="h">Cut out and number</text>
+    <rect x="0" y="34" width="290" height="180" class="tmodel" /><path d="M20 140H88M112 140H270M100 128V70H190" class="l" /><path d="M88 130v20l24-20v20z" class="l" /><circle cx="205" cy="70" r="15" class="l" /><rect x="200" y="122" width="48" height="36" rx="6" class="box" /><circle cx="60" cy="190" r="12" class="l" />
+    <rect x="80" y="122" width="40" height="36" class="l sun" style="stroke-width:2.4" /><text x="86" y="114" class="sunt">★ valve</text>
+    {[[184, 49, 42, 42, 1], [192, 114, 64, 52, 2], [42, 172, 36, 36, 3]].map(([x, y, w, h, n]) => <g><rect x={x} y={y} width={w} height={h} class="l grid" style="stroke-width:1.800" /><rect x={+x + +w - 1} y={y} width="17" height="17" class="fgrid" /><text x={+x + +w + 7.5} y={+y + 13} class="c" style="fill:var(--paper);font-weight:600">{n}</text></g>)}
+    <path d="M304 124H352" class="l" marker-end="url(#a4)" />
+    <text x="366" y="18" class="p">b</text><text x="382" y="18" class="h">Ask the model</text>
+    <rect x="366" y="80" width="180" height="88" class="box" /><text x="380" y="106">Which are connected</text><text x="380" y="124">to ★ by a pipe, wire</text><text x="380" y="142">or line?</text>
+    <path d="M556 124H600" class="l" marker-end="url(#a4)" />
+    <text x="614" y="18" class="p">c</text><text x="630" y="18" class="h">Add the links</text>
+    <path d="M640 124L710 72M640 124L710 160" class="l" /><circle cx="640" cy="124" r="10" class="fsun" />{[[710, 72, 1], [710, 160, 2]].map(([x, y, n]) => <g><circle cx={x} cy={y} r="10" class="fgrid" /><text x={+x + 18} y={+y + 5}>{n}</text></g>)}<circle cx="650" cy="204" r="10" class="l grid" /><text x="668" y="209">3</text>
+  </Fragment>
+  <slot />
+</Fig>

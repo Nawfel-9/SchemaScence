@@ -1,0 +1,37 @@
+---
+title: Evaluation
+description: The questions, the three configurations and how answers are graded.
+---
+
+## The questions
+
+The test set has 104 questions about 15 diagrams: piping and instrumentation, process flow, electrical, logic and control diagrams.
+
+| Type | Example | Number |
+|---|---|---|
+| Identification | What does this tag designate? | 44 |
+| Counting | How many sampling points are shown? | 28 |
+| Connections | What does the controller operate? | 20 |
+| Anomaly | Is a temperature sensor shown? | 7 |
+| Specification | What is the pressure limit? | 5 |
+
+A first version had 45 questions. The other 59 were added later to check that the conclusions did not depend on a small sample. The results were nearly the same.
+
+## Three configurations
+
+To learn what each part contributes, the same questions were asked in three ways, each run separately.
+
+| Configuration | What it uses |
+|---|---|
+| **Picture** | one question about the whole picture |
+| **Graph** | symbols and links, with a look at the drawing when needed |
+| **Complete** | all five steps |
+
+An earlier version of the program compared the complete system with a baseline that was in fact its own answer. The two scores were always identical and the comparison said nothing. The program now asks the baseline separately and grades the graph's answer too.
+
+## Grading
+
+- **Counting and specification** (33 questions): the number is compared by a fixed rule, with a tolerance of 5% for specifications.
+- **The other types** (71 questions): the same model decides whether the answer means the same as the expected one.
+
+A model that grades itself can be too generous. For this reason, the results of the fixed rule are also given on their own.

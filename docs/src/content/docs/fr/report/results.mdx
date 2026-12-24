@@ -1,0 +1,34 @@
+---
+title: Résultats
+description: Précision, coût et véritable apport du graphe.
+---
+import Types from '../../../../components/figures/Types.astro';
+import Graph from '../../../../components/figures/Graph.astro';
+
+## Précision et coût
+
+| Configuration | Justes | Règle fixe seule | Temps par question | Appels au modèle |
+|---|---|---|---|---|
+| Image | **97 sur 104** | **28 sur 33** | **0,9 s** | **1,0** |
+| Graphe | 80 sur 104 | 22 sur 33 | 3,5 s | 1,8 |
+| Complète | **97 sur 104** | **28 sur 33** | 9,0 s | 2,8 |
+
+Le système complet donne les mêmes 97 réponses qu'une seule question sur l'image, car il choisit toujours cette réponse. Il prend environ dix fois plus de temps.
+
+Ces temps n'incluent pas la recherche des symboles ni la construction du graphe, enregistrées à l'avance. **La première question sur un nouveau plan prend plus de temps**, une durée qui n'a pas été mesurée.
+
+## Par type de question
+
+<Types>Part de réponses justes. Un anneau autour d'un point signifie que les deux sont égales.</Types>
+
+Le graphe est le plus faible pour les liaisons, là où l'on attendait le plus d'aide, et pour le comptage. Un seul symbole ou lien manquant suffit à fausser la réponse. Les erreurs de l'image sont surtout des comptages trop bas d'une unité.
+
+## Pourquoi le graphe n'aide pas
+
+<Graph>Taille des graphes (a) et précision avec ou sans graphe (b).</Graph>
+
+**Six des 15 schémas donnent un graphe vide**, car leurs symboles ne sont pas dans la liste fixe. Avec un graphe vide, le système regarde l'image à la place et a raison 42 fois sur 43.
+
+Quand un graphe existe, il n'a raison que 38 fois sur 61. **Un graphe incomplet est pire que pas de graphe**, car le modèle lui fait confiance. Dans un cas, il a répondu « Node 2 », un nom interne du graphe, au lieu de l'étiquette « MVC ».
+
+Les deux méthodes se complètent tout de même un peu. Le graphe corrige trois erreurs de l'image, toutes des comptages. Choisir chaque fois la bonne source donnerait 100 réponses justes au lieu de 97.

@@ -1,0 +1,23 @@
+---
+import Fig from '../Fig.astro';
+const o = [0, 256];
+---
+<Fig n={1} h={300} alt="A pressure control diagram. The program outlines four symbols, connects them in a graph, and answers a question by using the picture or the graph.">
+  <Fragment slot="art">
+    {['Diagram', 'Symbols found', 'Graph'].map((t, i) => <g><text x={i * 256} y="18" class="p">{'abc'[i]}</text><text x={i * 256 + 16} y="18" class="h">{t}</text></g>)}
+    {o.map((x, k) => <g opacity={k ? 0.55 : 1}>
+      <path d={`M${x} 160H${x + 60}M${x + 84} 160H${x + 222}`} class="l" /><path d={`M${x + 60} 150v20l24-20v20z`} class="l" />
+      <rect x={x + 104} y="112" width="72" height="36" rx="18" class="l" /><path d={`M${x + 120} 148v12M${x + 160} 148v12M${x + 200} 160v-20`} class="l" />
+      <circle cx={x + 200} cy="128" r="13" class="l" /><text x={x + 200} y="132" class="s c">PT</text><circle cx={x + 110} cy="62" r="14" class="l" /><text x={x + 110} y="66" class="s c">PIC</text>
+      <path d={`M${x + 200} 114V62H${x + 126}`} class="l dash" marker-end="url(#a1)" /><path d={`M${x + 96} 62H${x + 72}V146`} class="l dash" marker-end="url(#a1)" />
+    </g>)}
+    {[[312, 144, 32, 32, 'valve', 'sun'], [356, 108, 80, 56, 'tank', 'grid'], [440, 112, 32, 32, 'pressure', 'grid'], [349, 45, 34, 34, 'pressure', 'grid']].map(([x, y, w, h, t, c]) => <g><rect x={x} y={y} width={w} height={h} class={`l ${c}`} style="stroke-width:2.2" /></g>)}
+    <text x="328" y="192" class="sunt c">valve</text><text x="396" y="192" class="gridt c">tank</text><text x="366" y="38" class="gridt c">controller</text><text x="456" y="192" class="gridt c">sensor</text>
+    <path d="M556 148L634 148L706 118L622 62Z" class="l" />
+    {[[556, 148, 'valve', 'fsun', 172], [634, 148, 'tank', 'fgrid', 172], [706, 118, 'sensor', 'fgrid', 142], [622, 62, 'controller', 'fgrid', 46]].map(([x, y, t, c, ty]) => <g><circle cx={x} cy={y} r="9" class={c} /><text x={x} y={ty} class="c">{t}</text></g>)}
+    <path d="M232 110H252" class="l" marker-end="url(#a1)" /><path d="M488 110H520" class="l" marker-end="url(#a1)" />
+    <rect x="0" y="216" width="736" height="66" class="tmodel" /><text x="16" y="242" class="s">Question</text><text x="16" y="264" class="h">What does the controller operate?</text>
+    <path d="M280 249H330" class="l" marker-end="url(#a1)" /><text x="346" y="242">read in the picture, or found in the graph</text><text x="346" y="264" class="s">both answers are recorded, with their source</text><text x="720" y="254" class="h e">the valve</text>
+  </Fragment>
+  <slot />
+</Fig>

@@ -1,0 +1,32 @@
+---
+title: Discussion
+description: What the evidence is worth, the limits and the next steps.
+---
+import Shot from '../../../components/Shot.astro';
+import answer from '../../../assets/answer.png';
+
+## Evidence is not accuracy
+
+The system records the origin of every answer, and for 61 questions it also provides symbols and links to inspect. This is useful when an engineer must check an answer before acting on it. It did not make the answers better.
+
+<Shot n={7} src={answer} alt="Web page showing the question, the five steps, the answer 2, and the note that it comes from the full image." fr="Page web montrant la question, les cinq étapes, la réponse 2 et la mention qu’elle vient de l’image entière.">The interface states the source of the answer. Here the graph is empty and the answer comes from the whole picture.</Shot>
+
+One caution: the graph shown is not always the reason for the answer. When the answer comes from the picture, the graph is a second opinion, not an explanation.
+
+## Limits
+
+| Limit | Consequence |
+|---|---|
+| 104 questions written by the authors, on 15 diagrams | Results may differ on other drawings |
+| The model grades 71 of its own answers | Scores on those questions may be too high |
+| One model, one version | Another model could change every number |
+| No reference for symbols and links | The quality of the graph itself is not measured |
+| Fixed list of symbols | Diagrams with other notations give an empty graph |
+
+## Next steps
+
+1. **Choose the source of the answer.** Trust the graph only when it is large enough and agrees with the picture. The possible gain is 3 questions.
+2. **Mark the symbols by hand** on the 15 diagrams, to measure how many are found or missed.
+3. **Extend the list of symbols**, starting with labelled boxes.
+4. **Grade with another model**, or with people.
+5. **Test with users** whether visible evidence helps them find mistakes.

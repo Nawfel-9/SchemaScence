@@ -1,0 +1,41 @@
+---
+title: Code and files
+description: Where each step lives, and how to repeat the measurements.
+---
+
+## From step to code
+
+| Step | File |
+|---|---|
+| Cutting and merging | `src/agents/cartographer.py` |
+| Finding symbols | `src/agents/spotter.py` |
+| Connecting | `src/agents/connector.py` |
+| Answering from the graph | `src/agents/reasoner.py` |
+| Reading the whole picture | `src/baseline.py` |
+| Order of the steps, choice of the answer | `src/orchestrator.py` |
+| Calls to the model | `src/vlm.py` |
+| Web server and page | `src/api_server.py`, `web/demo/` |
+
+A longer guide for developers describes [every file and data format](https://github.com/Nawfel-9/SchemaScence/blob/main/docs/ARCHITECTURE.md).
+
+## Files produced
+
+| Folder | Content |
+|---|---|
+| `outputs/analysis/` | the last answer with all its evidence |
+| `outputs/spotting/` | the drawing with the symbols framed |
+| `outputs/graphs/` | the graph, as data and as a picture |
+| `outputs/eval/` | scores of a complete comparison |
+| `data/cache/` | saved symbols and graphs, one per drawing |
+
+Delete `data/cache/` after changing how symbols are found or connected. Otherwise the old results are used again.
+
+## Repeating the measurements
+
+```bash
+python -m unittest discover              # tests, no model needed
+python experiments/dataset_stats.py      # description of the test set
+python experiments/run_ablations.py      # the three configurations, needs the model
+python experiments/analyze_errors.py     # list of the mistakes
+python docs/evaluation/evaluate.py       # values used on this site
+```

@@ -1,0 +1,32 @@
+---
+title: Poser des questions à un schéma technique
+description: Un système local qui répond et montre ses preuves.
+---
+import Overview from '../../../components/figures/Overview.astro';
+
+<p class="byline">Naoufal El Khamkhoumi, Abdellah Baqua, Hachim Bouabdillah</p>
+
+<p class="abstract">SchemaSense répond à des questions sur des schémas de tuyauterie, d'électricité et de régulation. Il tourne entièrement sur un ordinateur, où les plans confidentiels restent, et il note comment chaque réponse a été trouvée : les symboles vus, leurs liaisons et la source retenue.</p>
+
+<Overview>D'un plan à une réponse vérifiable.</Overview>
+
+## Résultats principaux
+
+Mesurés sur 104 questions portant sur 15 schémas, avec le modèle Qwen3-VL 8B.
+
+| Question | Réponse |
+|---|---|
+| A-t-il souvent raison ? | 97 fois sur 104, soit 93 %. |
+| Le graphe de symboles améliore-t-il les réponses ? | **Non.** Interroger le modèle sur l'image entière, en une seule étape, donne aussi 97. |
+| Et si l'on utilise le graphe seul ? | 80 réponses justes. Il trompe plus souvent qu'il n'aide. |
+| À quoi sert donc le graphe ? | À vérifier. Il montre à une personne quels symboles et liaisons le système croit avoir vus. |
+
+Le projet sépare ainsi deux choses souvent confondues : **un système qui montre ses preuves n'est pas forcément plus précis.**
+
+## Par où commencer
+
+- Pour suivre une question dans le système, lisez [La chaîne de traitement](./report/pipeline/).
+- Pour voir l'apport de chaque partie, allez à [Résultats](./report/results/).
+- Pour l'installer, ouvrez [Installer et lancer](./guide/install/).
+
+L'étude complète est disponible sous forme d'article en [anglais](https://github.com/Nawfel-9/SchemaScence/blob/main/docs/research_paper_en.pdf) et en [français](https://github.com/Nawfel-9/SchemaScence/blob/main/docs/research_paper_fr.pdf).

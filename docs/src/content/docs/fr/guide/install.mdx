@@ -1,0 +1,68 @@
+---
+title: Installer et lancer
+description: Démarrer le modèle, puis l’application.
+---
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+Il faut Python 3.11 ou plus récent et [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md). Une carte graphique d'au moins 12 Go de mémoire est recommandée. Les commandes sont pour PowerShell.
+
+<Steps>
+
+1. **Installer l'application**
+
+   ```powershell
+   git clone https://github.com/Nawfel-9/SchemaScence
+   cd SchemaScence
+   python -m venv .venv
+   .\.venv\Scripts\Activate.ps1
+   pip install -r requirements.txt
+   ```
+
+2. **Installer llama.cpp**
+
+   ```powershell
+   winget install llama.cpp
+   ```
+
+3. **Obtenir le modèle**
+
+   Téléchargez les deux fichiers depuis [Qwen sur Hugging Face](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF) et placez-les dans `models/qwen3-vl-8b-q8/` : `Qwen3VL-8B-Instruct-Q8_0.gguf` et `mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf`.
+
+4. **Démarrer le modèle**, et laisser cette fenêtre ouverte
+
+   ```powershell
+   llama-server `
+     -m models/qwen3-vl-8b-q8/Qwen3VL-8B-Instruct-Q8_0.gguf `
+     --mmproj models/qwen3-vl-8b-q8/mmproj-Qwen3VL-8B-Instruct-Q8_0.gguf `
+     --host 127.0.0.1 --port 8080 --ctx-size 8192 --n-gpu-layers 999
+   ```
+
+5. **Démarrer l'application** dans une seconde fenêtre
+
+   ```powershell
+   python src/api_server.py
+   ```
+
+   Ouvrez `http://127.0.0.1:7860`.
+
+</Steps>
+
+## Poser une question
+
+Dans l'onglet **Analyze**, choisissez un exemple ou envoyez une image (PNG, JPG, WEBP, BMP ou TIFF, 20 Mo au plus), écrivez une question et appuyez sur **Analyze**. La page montre la réponse, sa source, les symboles trouvés et le graphe.
+
+L'onglet **Comparison** lance tout le jeu de test et montre les scores du système complet, du graphe seul et de l'image seule.
+
+<Aside title="L'application dit que llama.cpp est hors ligne">
+Vérifiez que la fenêtre de l'étape 4 est encore ouverte et que `http://127.0.0.1:8080/v1/models` répond dans un navigateur.
+</Aside>
+
+## Réglages facultatifs
+
+Écrivez-les dans un fichier nommé `.env` :
+
+| Réglage | Défaut | Sens |
+|---|---|---|
+| `LLAMA_CPP_BASE_URL` | `http://127.0.0.1:8080/v1` | adresse du modèle |
+| `VLM_MODEL` | `local-vlm` | nom envoyé au serveur |
+| `VLM_TIMEOUT_SECONDS` | 75 | attente maximale pour une réponse |

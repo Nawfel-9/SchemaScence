@@ -1,0 +1,46 @@
+---
+title: La chaîne de traitement
+description: Cinq étapes, du plan à la réponse.
+---
+import Tiles from '../../../../components/figures/Tiles.astro';
+import Connect from '../../../../components/figures/Connect.astro';
+import Shot from '../../../../components/Shot.astro';
+import overlay from '../../../../assets/overlay.png';
+
+Un modèle vision-langage peut répondre directement à une question sur une image, mais il ne dit pas ce qu'il a vu. SchemaSense divise le travail en étapes, et chacune laisse un fichier que l'on peut examiner. Toutes utilisent le même modèle, qui tourne en local.
+
+## 1. Découper le plan
+
+Les symboles des plans techniques sont petits. Réduits à la taille qu'un modèle accepte, ils peuvent devenir illisibles. Les grands plans sont donc découpés en carrés.
+
+<Tiles>Le plus grand schéma du jeu de test. Quatre carrés le couvrent.</Tiles>
+
+## 2. Trouver les symboles
+
+Pour chaque carré, le modèle liste les symboles qu'il voit, avec leur étiquette, leur position et un indice de confiance. Il doit choisir dans une **liste fixe** de types, comme vanne, pompe, indicateur de pression ou résistance. Les synonymes sont ramenés au même nom, et les résultats sous 0,3 de confiance sont écartés.
+
+<Shot n={3} src={overlay} alt="Pressure control diagram with a globe valve, a storage tank and two pressure instruments outlined in color." fr="Schéma de régulation de pression avec une vanne, un réservoir et deux instruments de pression encadrés en couleur.">Résultat réel sur le schéma 9. Les quatre symboles sont trouvés, même si deux cadres sont un peu trop bas.</Shot>
+
+La liste fixe garde des résultats cohérents. C'est aussi la principale faiblesse : un plan fait de cases avec du texte ne contient aucun des symboles connus, et rien n'est trouvé.
+
+## 3. Les relier
+
+Chaque symbole devient un point d'un graphe. Pour trouver les liaisons, le programme regarde autour de chaque symbole.
+
+<Connect>La question est posée une fois par symbole, sur une petite partie du plan.</Connect>
+
+Numéroter les voisins permet au modèle de répondre par des numéros au lieu de décrire des positions. Une liaison plus longue que la zone découpée n'est jamais trouvée, car son autre bout n'est pas visible.
+
+## 4. Répondre avec le graphe
+
+Le graphe est écrit sous forme de texte et donné au modèle avec la question. Si le texte ne suffit pas, le modèle peut demander à voir une partie du plan, ou le plan entier. C'est arrivé pour 84 des 104 questions.
+
+## 5. Lire l'image entière
+
+Enfin, le modèle reçoit l'image complète et la question, sans le graphe. **C'est cette dernière réponse qui est affichée**, sauf si elle est vide. La réponse du graphe est enregistrée à côté.
+
+Ce choix vient des tests décrits dans les chapitres suivants : l'image entière avait raison plus souvent.
+
+## Réutiliser le travail
+
+Les étapes 1 à 3 ne dépendent que du plan. Leurs résultats sont enregistrés ; les questions suivantes sur le même plan commencent donc à l'étape 4.

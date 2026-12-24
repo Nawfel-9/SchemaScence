@@ -1,0 +1,46 @@
+---
+title: The pipeline
+description: Five steps from a drawing to an answer.
+---
+import Tiles from '../../../components/figures/Tiles.astro';
+import Connect from '../../../components/figures/Connect.astro';
+import Shot from '../../../components/Shot.astro';
+import overlay from '../../../assets/overlay.png';
+
+A vision-language model can answer a question about a picture directly, but it does not say what it saw. SchemaSense divides the work into steps, and each one leaves a file that can be inspected. All steps use the same model, running locally.
+
+## 1. Cutting the drawing
+
+Symbols on engineering drawings are small. Reduced to the size a model accepts, they can become unreadable. Large drawings are therefore cut into squares.
+
+<Tiles>The largest diagram of the test set. Four squares cover it.</Tiles>
+
+## 2. Finding the symbols
+
+For each square, the model lists the symbols it sees, with their label, position and a confidence value. It must choose from a **fixed list** of types, such as gate valve, pump, pressure indicator or resistor. Synonyms are brought to the same name, and results below a confidence of 0.3 are dropped.
+
+<Shot n={3} src={overlay} alt="Pressure control diagram with a globe valve, a storage tank and two pressure instruments outlined in color." fr="Schéma de régulation de pression avec une vanne, un réservoir et deux instruments de pression encadrés en couleur.">Real result on diagram 9. The four symbols are found, although two frames are slightly too low.</Shot>
+
+The fixed list keeps results consistent. It is also the main weakness: a drawing made of boxes with text contains none of the known symbols, so nothing is found.
+
+## 3. Connecting them
+
+Each symbol becomes a point of a graph. To find the links, the program looks at the surroundings of each symbol.
+
+<Connect>The question is asked once per symbol, on a small part of the drawing.</Connect>
+
+Numbering the neighbours lets the model answer with numbers instead of describing positions. A link longer than the cut-out region is never found, because its other end is not visible.
+
+## 4. Answering from the graph
+
+The graph is written as text and given to the model with the question. If the text is not enough, the model can ask to look at one part of the drawing, or at all of it. This happened for 84 of the 104 questions.
+
+## 5. Reading the whole picture
+
+Finally, the model receives the complete picture and the question, without the graph. **This last answer is the one shown**, unless it is empty. The graph's answer is recorded next to it.
+
+The choice comes from the tests described in the next chapters: the whole picture was right more often.
+
+## Reusing work
+
+Steps 1 to 3 depend only on the drawing. Their results are saved, so further questions about the same drawing start at step 4.

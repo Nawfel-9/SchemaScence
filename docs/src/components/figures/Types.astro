@@ -1,0 +1,17 @@
+---
+import Fig from '../Fig.astro';
+import data from '../../data/results.json';
+const rows = [['identification', 'What is this?'], ['counting', 'How many?'], ['connectivity', 'What is linked to what?'], ['anomaly', 'Is something missing?'], ['specification', 'Which value?']] as const;
+const X = (v: number) => 230 + ((v - 0.5) / 0.5) * 460, t = data.types as Record<string, { n: number; image: number; graph: number }>;
+---
+<Fig n={5} h={270} alt="For every type of question, reading the picture is at least as good as using the graph. The gap is largest for connections and counting.">
+  <Fragment slot="art">
+    {[0.5, 0.6, 0.7, 0.8, 0.9, 1].map((v) => <g><path d={`M${X(v)} 34V226`} class="l thin" /><text x={X(v)} y="246" class="s c">{Math.round(v * 100)}%</text></g>)}
+    {rows.map(([k, q], i) => { const r = t[k], y = 54 + i * 40; return <g>
+      <text x="0" y={y + 2}>{q}</text><text x="0" y={y + 18} class="s">{r.n} questions</text>
+      <path d={`M${X(r.graph / r.n)} ${y}H${X(r.image / r.n)}`} class="l" style="stroke:var(--rule);stroke-width:3" /><circle cx={X(r.image / r.n)} cy={y} r="6.500" class="fgrid" /><circle cx={X(r.graph / r.n)} cy={y} r={r.graph === r.image ? 10 : 6.5} class={r.graph === r.image ? 'l sun' : 'fsun'} style={r.graph === r.image ? 'stroke-width:2.200' : ''} />
+    </g>; })}
+    <circle cx="236" cy="12" r="6.500" class="fgrid" /><text x="248" y="16">reading the picture</text><circle cx="400" cy="12" r="6.500" class="fsun" /><text x="412" y="16">using the graph</text><text x="690" y="266" class="s e">correct answers</text>
+  </Fragment>
+  <slot />
+</Fig>

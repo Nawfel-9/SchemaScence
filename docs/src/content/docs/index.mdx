@@ -1,0 +1,32 @@
+---
+title: Asking questions to an engineering diagram
+description: A local system that answers and shows its evidence.
+---
+import Overview from '../../components/figures/Overview.astro';
+
+<p class="byline">Naoufal El Khamkhoumi, Abdellah Baqua, Hachim Bouabdillah</p>
+
+<p class="abstract">SchemaSense answers questions about piping, electrical and control diagrams. It runs entirely on one computer, so confidential drawings stay there, and it records how each answer was found: the symbols it saw, how it connected them and which source it trusted.</p>
+
+<Overview>From a drawing to an answer that can be checked.</Overview>
+
+## Main results
+
+Measured on 104 questions about 15 diagrams, with the Qwen3-VL 8B model.
+
+| Question | Answer |
+|---|---|
+| How often is it right? | 97 times out of 104, or 93%. |
+| Does the graph of symbols improve the answers? | **No.** Asking the model about the whole picture, in a single step, also gives 97. |
+| What if the graph is used alone? | 80 correct answers. It misleads more often than it helps. |
+| Then what is the graph for? | Checking. It shows a person which symbols and links the system believes it saw. |
+
+The project therefore separates two things that are often confused: **a system that shows its evidence is not automatically more accurate.**
+
+## Where to start
+
+- To follow a question through the system, read [The pipeline](./report/pipeline/).
+- To see what each part contributes, go to [Results](./report/results/).
+- To install it, open [Install and run](./guide/install/).
+
+The complete study is available as a paper in [English](https://github.com/Nawfel-9/SchemaScence/blob/main/docs/research_paper_en.pdf) and [French](https://github.com/Nawfel-9/SchemaScence/blob/main/docs/research_paper_fr.pdf).

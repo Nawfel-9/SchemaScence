@@ -1,0 +1,17 @@
+---
+import Fig from '../Fig.astro';
+const k = 0.27, tiles = [[0, 0], [528, 0], [0, 64], [528, 64]];
+---
+<Fig n={2} h={260} alt="A diagram of 1296 by 832 pixels covered by four overlapping squares of 768 pixels.">
+  <Fragment slot="art">
+    <rect x="20" y="10" width={1296 * k} height={832 * k} class="box" />
+    {tiles.map(([x, y], i) => <rect x={20 + x * k} y={10 + y * k} width={768 * k} height={768 * k} class={i % 2 ? 'tsun' : 'tgrid'} />)}
+    {tiles.map(([x, y], i) => <rect x={20 + x * k + 1} y={10 + y * k + 1} width={768 * k - 2} height={768 * k - 2} class={`l ${i % 2 ? 'sun' : 'grid'}`} style="stroke-width:1.300" />)}
+    <text x={20 + (1296 * k) / 2} y="254" class="s c">1,296 pixels</text>
+    <circle cx={20 + 640 * k} cy="120" r="7" class="fsun" /><path d={`M${20 + 640 * k + 9} 118L420 92`} class="l" />
+    <text x="428" y="88">a symbol near the border</text><text x="428" y="106" class="s">is complete in at least one square</text>
+    <text x="428" y="150" class="h">768 × 768 pixels per square</text><text x="428" y="170" class="s">at least 20% shared with the next one</text>
+    <text x="428" y="204">Symbols seen twice are merged</text><text x="428" y="222" class="s">if their boxes overlap by more than 40%</text>
+  </Fragment>
+  <slot />
+</Fig>

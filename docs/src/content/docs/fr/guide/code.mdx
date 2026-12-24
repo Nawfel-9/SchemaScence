@@ -1,0 +1,41 @@
+---
+title: Code et fichiers
+description: Où se trouve chaque étape, et comment répéter les mesures.
+---
+
+## De l’étape au code
+
+| Étape | Fichier |
+|---|---|
+| Découper et fusionner | `src/agents/cartographer.py` |
+| Trouver les symboles | `src/agents/spotter.py` |
+| Relier | `src/agents/connector.py` |
+| Répondre avec le graphe | `src/agents/reasoner.py` |
+| Lire l’image entière | `src/baseline.py` |
+| Ordre des étapes, choix de la réponse | `src/orchestrator.py` |
+| Appels au modèle | `src/vlm.py` |
+| Serveur web et page | `src/api_server.py`, `web/demo/` |
+
+Un guide plus long pour les développeurs, en anglais, décrit [chaque fichier et format de données](https://github.com/Nawfel-9/SchemaScence/blob/main/docs/ARCHITECTURE.md).
+
+## Fichiers produits
+
+| Dossier | Contenu |
+|---|---|
+| `outputs/analysis/` | la dernière réponse avec toutes ses preuves |
+| `outputs/spotting/` | le plan avec les symboles encadrés |
+| `outputs/graphs/` | le graphe, en données et en image |
+| `outputs/eval/` | scores d’une comparaison complète |
+| `data/cache/` | symboles et graphes enregistrés, un par plan |
+
+Supprimez `data/cache/` après avoir modifié la recherche ou la liaison des symboles. Sinon, les anciens résultats sont réutilisés.
+
+## Répéter les mesures
+
+```bash
+python -m unittest discover              # tests, sans modèle
+python experiments/dataset_stats.py      # description du jeu de test
+python experiments/run_ablations.py      # les trois configurations, avec le modèle
+python experiments/analyze_errors.py     # liste des erreurs
+python docs/evaluation/evaluate.py       # valeurs de ce site
+```

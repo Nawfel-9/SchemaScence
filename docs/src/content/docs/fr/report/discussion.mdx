@@ -1,0 +1,32 @@
+---
+title: Discussion
+description: Ce que valent les preuves, les limites et la suite.
+---
+import Shot from '../../../../components/Shot.astro';
+import answer from '../../../../assets/answer.png';
+
+## Une preuve n'est pas une précision
+
+Le système note l'origine de chaque réponse, et pour 61 questions il fournit aussi des symboles et des liaisons à examiner. C'est utile quand un ingénieur doit vérifier une réponse avant d'agir. Cela n'a pas rendu les réponses meilleures.
+
+<Shot n={7} src={answer} alt="Web page showing the question, the five steps, the answer 2, and the note that it comes from the full image." fr="Page web montrant la question, les cinq étapes, la réponse 2 et la mention qu’elle vient de l’image entière.">L'interface, en anglais, indique la source de la réponse. Ici le graphe est vide et la réponse vient de l'image entière.</Shot>
+
+Une précaution : le graphe affiché n'est pas toujours la raison de la réponse. Quand la réponse vient de l'image, le graphe est un second avis, pas une explication.
+
+## Limites
+
+| Limite | Conséquence |
+|---|---|
+| 104 questions écrites par les auteurs, sur 15 schémas | Les résultats peuvent changer sur d'autres plans |
+| Le modèle note 71 de ses propres réponses | Les scores de ces questions peuvent être trop hauts |
+| Un seul modèle, une seule version | Un autre modèle pourrait changer tous les chiffres |
+| Aucune référence pour les symboles et liaisons | La qualité du graphe lui-même n'est pas mesurée |
+| Liste fixe de symboles | Les schémas avec une autre notation donnent un graphe vide |
+
+## Suite possible
+
+1. **Choisir la source de la réponse.** Ne croire le graphe que s'il est assez grand et d'accord avec l'image. Le gain possible est de 3 questions.
+2. **Marquer les symboles à la main** sur les 15 schémas, pour mesurer combien sont trouvés ou manqués.
+3. **Étendre la liste de symboles**, en commençant par les cases avec du texte.
+4. **Noter avec un autre modèle**, ou avec des personnes.
+5. **Tester avec des utilisateurs** si des preuves visibles les aident à trouver les erreurs.

@@ -1,0 +1,37 @@
+---
+title: Évaluation
+description: Les questions, les trois configurations et la notation des réponses.
+---
+
+## Les questions
+
+Le jeu de test compte 104 questions sur 15 schémas : tuyauterie et instrumentation, procédés, électricité, logique et régulation.
+
+| Type | Exemple | Nombre |
+|---|---|---|
+| Identification | Que désigne ce repère ? | 44 |
+| Comptage | Combien de points de prélèvement sont indiqués ? | 28 |
+| Liaisons | Que commande le régulateur ? | 20 |
+| Anomalie | Un capteur de température est-il présent ? | 7 |
+| Spécification | Quelle est la limite de pression ? | 5 |
+
+Une première version avait 45 questions. Les 59 autres ont été ajoutées ensuite pour vérifier que les conclusions ne dépendaient pas d’un petit échantillon. Les résultats étaient presque les mêmes.
+
+## Trois configurations
+
+Pour connaître l’apport de chaque partie, les mêmes questions ont été posées de trois façons, chacune lancée séparément.
+
+| Configuration | Ce qu’elle utilise |
+|---|---|
+| **Image** | une question sur l’image entière |
+| **Graphe** | symboles et liaisons, avec un regard sur le plan si nécessaire |
+| **Complète** | les cinq étapes |
+
+Une version antérieure du programme comparait le système complet à une référence qui était en fait sa propre réponse. Les deux scores étaient toujours identiques et la comparaison ne disait rien. Le programme interroge maintenant la référence séparément et note aussi la réponse du graphe.
+
+## Notation
+
+- **Comptage et spécification** (33 questions) : le nombre est comparé par une règle fixe, avec une tolérance de 5 % pour les spécifications.
+- **Les autres types** (71 questions) : le même modèle décide si la réponse a le même sens que la réponse attendue.
+
+Un modèle qui se note lui-même peut être trop généreux. C’est pourquoi les résultats de la règle fixe sont aussi donnés à part.
