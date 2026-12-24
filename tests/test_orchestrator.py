@@ -19,7 +19,7 @@ class OrchestratorTests(unittest.TestCase):
             Image.new("RGB", (120, 100), "white").save(image_path)
             cache_dir = root / "cache"
 
-            graph = nx.Graph()
+            graph = nx.Graph(warnings=[], queries={"attempted": 0, "failed": 0})
             graph.add_node(0, symbol_type="motor", label="M", bbox=[10, 10, 50, 50])
             detections = [{"symbol_type": "motor", "label": "M", "bbox_absolute": [10, 10, 50, 50], "confidence": 0.9}]
             answer = {
@@ -44,56 +44,33 @@ class OrchestratorTests(unittest.TestCase):
             self.assertEqual(second["timing"]["graph_seconds"], 0)
             self.assertEqual(second["answer"], "motor")
             self.assertEqual(second["graph_stats"], {"nodes": 1, "edges": 0})
-            spotter.assert_called_once_with(unittest.mock.ANY, use_cache=False)
+            spotter.assert_called_once()
             connector.assert_called_once()
 
-    def test_batch_run_augments_questions(self) -> None:
-        with patch.object(
-            orchestrator,
-            "schemasense",
-            return_value={
-                "answer": "2",
-                "timing": {"total_seconds": 0.1},
-                "confidence": 0.8,
-                "used_image_lookup": False,
-                "graph_stats": {"nodes": 1, "edges": 0},
-                "cache_hit": True,
-            },
-        ):
-            rows = orchestrator.batch_run([{"diagram": "x.png", "question": "How many?"}])
-
-        self.assertEqual(rows[0]["predicted_answer"], "2")
-        self.assertEqual(rows[0]["timing"]["total_seconds"], 0.1)
-        self.assertTrue(rows[0]["cache_hit"])
-
-    def test_hybrid_answer_prefers_full_image_verifier(self) -> None:
-        graph = nx.Graph()
-        graph.add_node(0, symbol_type="controller", label="A", bbox=[10, 10, 50, 50])
-        graph_answer = {
-            "answer": "wrong graph answer",
-            "reasoning": "Sparse graph guess.",
-            "confidence": 0.9,
-            "used_image_lookup": False,
-        }
-
-        with patch(
-            "src.baseline.baseline_answer",
-            return_value={"answer": "correct visual answer", "confidence": 0.67, "elapsed_seconds": 0.1},
-        ):
-            final, visual, decision = orchestrator._hybrid_answer(
-                image_file=Path("diagram.png"),
-                question="What label is shown?",
-                question_type="identification",
-                graph=graph,
-                graph_answer=graph_answer,
-                detections=[{"confidence": 0.9}],
-                graph_weak=False,
-            )
-
-        self.assertEqual(final["answer"], "correct visual answer")
-        self.assertEqual(visual["answer"], "correct visual answer")
-        self.assertEqual(visual["confidence"], 0.67)
-        self.assertEqual(decision["final_answer_source"], "visual_fallback")
+    def test_whole_picture_wins_unless_it_finds_nothing(self) -> None:
+        graph = nx.Graph(warnings=[], queries={"attempted": 0, "failed": 0})
+        from_graph = {"answer": "graph answer", "reasoning": "", "confidence": 0.9, "used_image_lookup": False}
+        for visual, expected in (("visual answer", "visual answer"), ("Unknown", "graph answer"), ("", "graph answer")):
+            steps = []
+            with (
+                tempfile.TemporaryDirectory() as tmpdir,
+                patch.object(orchestrator, "CACHE_DIR", Path(tmpdir)),
+                patch.object(orchestrator, "spot_all_symbols", return_value=[]),
+                patch.object(orchestrator, "build_graph", return_value=graph),
+                patch.object(orchestrator, "answer_question", return_value=from_graph),
+                patch.object(
+                    orchestrator,
+                    "baseline_answer",
+                    return_value={"answer": visual, "confidence": 0.67, "elapsed_seconds": 0.1},
+                ),
+            ):
+                image_path = Path(tmpdir) / "diagram.png"
+                Image.new("RGB", (20, 20), "white").save(image_path)
+                result = orchestrator.schemasense(image_path, "What is shown?", on_step=steps.append)
+            self.assertEqual(result["answer"], expected)
+            self.assertEqual(result["answer_source"], "visual_fallback" if expected == visual else "graph")
+            self.assertEqual(result["visual_answer"]["answer"], visual)
+            self.assertEqual(steps, ["Spotter", "Connector", "Reasoner", "Answer"])
 
 
 if __name__ == "__main__":

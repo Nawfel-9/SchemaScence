@@ -1,5 +1,8 @@
 # A Local, Inspectable Vision-Language Pipeline for Engineering Diagram Question Answering
 
+> **Note, December 2026.** Function and field names in this paper refer to the code at commit `67b5552`. The code has been simplified since then. The prompts, the requests sent to the model and the choice of the final answer are unchanged. `hybrid_decision` is now `answer_source`.
+
+
 **Status:** preprint draft generated from the SchemaSense repository. All quantitative
 results in this paper are produced by the scripts under `experiments/` and the data
 under `data/`, and are reproducible with the commands in Section 5. Numbers were

@@ -1,17 +1,14 @@
+"""Answers a question from the graph, looking at the drawing again when the graph is not enough."""
+
 from __future__ import annotations
 
-import sys
-from pathlib import Path
 from typing import Any
 
 import networkx as nx
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
 from src.agents.connector import graph_to_text
+from src.common import confidence_of
 from src.vlm import ask_vlm_json
 
 
@@ -21,52 +18,41 @@ def answer_question(
     image: Image.Image,
     max_reflections: int = 2,
 ) -> dict[str, Any]:
+    reasoning: list[str] = []
+    lookups = 0
     try:
         graph_text = graph_to_text(graph)
-        first_result = _ask_graph_only(question, graph_text)
-        action = _action(first_result)
-        reasoning_parts = [_reasoning(first_result)]
+        result = _ask_graph_only(question, graph_text)
+        reasoning.append(_text(result, "reasoning"))
+        target = _text(result, "lookup_target")
 
-        if action == "answer":
-            return _answer_payload(first_result, used_image_lookup=False, n_reflections=0, reasoning_parts=reasoning_parts)
+        while _text(result, "action").lower() != "answer":
+            if lookups == max_reflections:
+                return _payload("unknown", 0.0, reasoning, lookups)
+            lookups += 1
+            nodes = _match_nodes(graph, target)
+            excerpt = _graph_excerpt(graph, nodes) if nodes else graph_text
+            result = _ask_visual_lookup(question, target, excerpt, _crop_for_lookup(image, graph, nodes), bool(nodes))
+            reasoning.append(_text(result, "reasoning"))
+            target = _text(result, "lookup_target") or target
 
-        lookup_target = str(first_result.get("lookup_target", "")).strip()
-        used_image_lookup = False
+        return _payload(_text(result, "answer") or "unknown", confidence_of(result.get("confidence")), reasoning, lookups)
+    except Exception as exc:  # the answer from the complete picture can still be used
+        return _payload("unknown", 0.0, [f"Reasoner failed safely: {str(exc).splitlines()[0]}"], 0)
 
-        for reflection in range(1, max_reflections + 1):
-            used_image_lookup = True
-            matched_nodes, match_quality = _match_nodes(graph, lookup_target)
-            crop = _crop_for_lookup(image, graph, matched_nodes, match_quality)
-            excerpt = _graph_excerpt(graph, matched_nodes) if matched_nodes else graph_text
-            lookup_result = _ask_visual_lookup(question, lookup_target, excerpt, crop, match_quality)
-            reasoning_parts.append(_reasoning(lookup_result))
 
-            if _action(lookup_result) == "answer":
-                return _answer_payload(
-                    lookup_result,
-                    used_image_lookup=used_image_lookup,
-                    n_reflections=reflection,
-                    reasoning_parts=reasoning_parts,
-                )
+def _payload(answer: str, confidence: float, reasoning: list[str], lookups: int) -> dict[str, Any]:
+    return {
+        "answer": answer,
+        "reasoning": " ".join(part for part in reasoning if part) or "Not enough evidence in the graph/crop.",
+        "used_image_lookup": lookups > 0,
+        "n_reflections": lookups,
+        "confidence": confidence,
+    }
 
-            lookup_target = str(lookup_result.get("lookup_target") or lookup_target).strip()
 
-        return {
-            "answer": "unknown",
-            "reasoning": " ".join(part for part in reasoning_parts if part).strip()
-            or "Not enough evidence in the graph/crop.",
-            "used_image_lookup": True,
-            "n_reflections": max_reflections,
-            "confidence": 0.0,
-        }
-    except Exception as exc:
-        return {
-            "answer": "unknown",
-            "reasoning": f"Reasoner failed safely: {str(exc).splitlines()[0]}",
-            "used_image_lookup": False,
-            "n_reflections": 0,
-            "confidence": 0.0,
-        }
+def _text(result: dict[str, Any], key: str) -> str:
+    return str(result.get(key) or "").strip()
 
 
 def _ask_graph_only(question: str, graph_text: str) -> dict[str, Any]:
@@ -85,7 +71,7 @@ Instructions:
 - If you need to look at the image, return:
   {{"action": "lookup", "lookup_target": "node label or region description", "reasoning": "why you need to look"}}
 Return ONLY JSON."""
-    result = ask_vlm_json(prompt, image=None, retries=1, temperature=0.0, max_tokens=512)
+    result = ask_vlm_json(prompt, retries=1, max_tokens=512)
     return result if isinstance(result, dict) else {}
 
 
@@ -94,9 +80,9 @@ def _ask_visual_lookup(
     lookup_target: str,
     graph_excerpt: str,
     crop: Image.Image,
-    match_quality: str,
+    is_region: bool,
 ) -> dict[str, Any]:
-    scope = "full diagram" if match_quality == "full_image" else "diagram region"
+    scope = "diagram region" if is_region else "full diagram"
     prompt = f"""Given this {scope} of the diagram, answer: {question}
 
 Lookup target: {lookup_target or "unspecified"}
@@ -106,39 +92,15 @@ Context from graph:
 
 Return JSON:
 {{"action": "answer", "answer": "...", "confidence": 0.8, "reasoning": "..."}}"""
-    result = ask_vlm_json(prompt, image=crop, retries=1, temperature=0.0, max_tokens=512)
+    result = ask_vlm_json(prompt, image=crop, retries=1, max_tokens=512)
     return result if isinstance(result, dict) else {}
 
 
-def _answer_payload(
-    result: dict[str, Any],
-    used_image_lookup: bool,
-    n_reflections: int,
-    reasoning_parts: list[str],
-) -> dict[str, Any]:
-    return {
-        "answer": str(result.get("answer", "unknown")).strip() or "unknown",
-        "reasoning": " ".join(part for part in reasoning_parts if part).strip(),
-        "used_image_lookup": used_image_lookup,
-        "n_reflections": n_reflections,
-        "confidence": _clamp_confidence(result.get("confidence", 0.0)),
-    }
-
-
-def _match_nodes(graph: nx.Graph, lookup_target: str) -> tuple[list[Any], str]:
-    """Return (matched_nodes, match_quality).
-
-    match_quality is one of: "matched", "weak", "full_image".
-    "weak" means the best score was zero (no useful textual overlap).
-    "full_image" means there were no nodes or no usable target — the caller
-    should crop the full image rather than fabricate a region.
-    """
-    if graph.number_of_nodes() == 0:
-        return [], "full_image"
-
+def _match_nodes(graph: nx.Graph, lookup_target: str) -> list[Any]:
+    """Nodes that best match the text of the request, or none when nothing matches."""
     target = lookup_target.casefold().strip()
-    if not target:
-        return [], "full_image"
+    if not target or graph.number_of_nodes() == 0:
+        return []
 
     target_tokens = _tokens(target)
     scored: list[tuple[float, Any]] = []
@@ -163,30 +125,15 @@ def _match_nodes(graph: nx.Graph, lookup_target: str) -> tuple[list[Any], str]:
         scored.append((score, node))
 
     best_score = max(score for score, _ in scored)
-    if best_score <= 0:
-        return [], "full_image"
-    return [node for score, node in scored if score == best_score], "matched"
+    return [node for score, node in scored if score == best_score] if best_score > 0 else []
 
 
-def _crop_for_lookup(
-    image: Image.Image,
-    graph: nx.Graph,
-    nodes: list[Any],
-    match_quality: str,
-    expansion: float = 0.8,
-) -> Image.Image:
-    if match_quality == "full_image" or not nodes:
-        return image.copy()
+def _crop_for_lookup(image: Image.Image, graph: nx.Graph, nodes: list[Any], expansion: float = 0.8) -> Image.Image:
+    """The region around the nodes, or the complete drawing when there are none."""
+    if not nodes:
+        return image
 
-    boxes = []
-    for node in nodes:
-        bbox = graph.nodes[node].get("bbox")
-        if _valid_bbox(bbox):
-            boxes.append([int(round(value)) for value in bbox])
-
-    if not boxes:
-        return image.copy()
-
+    boxes = [graph.nodes[node]["bbox"] for node in nodes]
     x1 = min(box[0] for box in boxes)
     y1 = min(box[1] for box in boxes)
     x2 = max(box[2] for box in boxes)
@@ -205,9 +152,6 @@ def _crop_for_lookup(
 
 
 def _graph_excerpt(graph: nx.Graph, nodes: list[Any]) -> str:
-    if not nodes:
-        return graph_to_text(graph)
-
     lines: list[str] = []
     included = set(nodes)
     for node in nodes:
@@ -226,25 +170,5 @@ def _graph_excerpt(graph: nx.Graph, nodes: list[Any]) -> str:
     return "\n".join(lines)
 
 
-def _action(result: dict[str, Any]) -> str:
-    return str(result.get("action", "")).strip().lower()
-
-
-def _reasoning(result: dict[str, Any]) -> str:
-    return str(result.get("reasoning", "")).strip()
-
-
 def _tokens(value: str) -> set[str]:
     return {token for token in value.replace("_", " ").replace("-", " ").split() if token}
-
-
-def _valid_bbox(value: Any) -> bool:
-    return isinstance(value, list | tuple) and len(value) == 4 and all(isinstance(item, int | float) for item in value)
-
-
-def _clamp_confidence(value: Any) -> float:
-    try:
-        confidence = float(value)
-    except (TypeError, ValueError):
-        return 0.0
-    return max(0.0, min(1.0, confidence))

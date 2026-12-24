@@ -18,7 +18,6 @@ const state = {
   evalTimer: null,
   startedAt: 0,
   placeholderTimer: null,
-  latest: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -63,19 +62,17 @@ function moveTabIndicator(activeTab = document.querySelector(".tab-button.active
 }
 
 /* ─────────── status line / header pills ─────────── */
-function setStatusLine(data = {}) {
-  const model = data.active_model || data.telemetry?.active_model || "local-vlm";
-  const server = data.server_url || data.telemetry?.model_server_url || "127.0.0.1";
-  $("statusModel").textContent = model;
-  $("statusServer").textContent = server.replace(/^https?:\/\//, "");
+function setStatusLine(data) {
+  $("statusModel").textContent = data.active_model;
+  $("statusServer").textContent = data.server_url.replace(/^https?:\/\//, "");
 
-  let cacheText = "cache —";
-  let cacheClass = "pill";
-  if (data.cache_hit === true) { cacheText = "cache hit"; cacheClass = "pill success"; }
-  else if (data.cache_hit === false) { cacheText = "cache miss"; cacheClass = "pill warn"; }
-  else if (data.llama_cpp && !data.llama_cpp.reachable) { cacheText = "model offline"; cacheClass = "pill error"; }
-  $("statusCache").textContent = cacheText;
-  $("statusCache").className = cacheClass;
+  let text = "cache —";
+  let className = "pill";
+  if (!data.model_online) { text = "model offline"; className = "pill error"; }
+  else if (data.cache_hit === true) { text = "cache hit"; className = "pill success"; }
+  else if (data.cache_hit === false) { text = "cache miss"; className = "pill warn"; }
+  $("statusCache").textContent = text;
+  $("statusCache").className = className;
 }
 
 /* ─────────── sample preview ─────────── */
@@ -144,7 +141,7 @@ function renderAnswer(data = {}) {
   const timing = data.timing || {};
   $("metaConfidence").textContent = (data.confidence != null ? Number(data.confidence).toFixed(2) : "—");
   $("metaTime").textContent = `${timing.total_seconds ?? 0}s`;
-  $("metaDetections").textContent = data.n_detections ?? (data.symbols?.length ?? 0);
+  $("metaDetections").textContent = data.n_detections ?? 0;
   $("metaGraph").textContent = `${stats.nodes ?? 0} / ${stats.edges ?? 0}`;
   $("metaLookup").textContent = data.used_image_lookup ? "yes" : "no";
 }
@@ -180,39 +177,11 @@ function renderTrace(data = {}) {
   $("traceConnector").textContent = attempted ? `${attempted} queries · ${failed} failed` : "—";
 }
 
-/* ─────────── telemetry dl ─────────── */
-function renderTelemetry(telemetry = {}) {
-  const rows = [
-    ["active model", telemetry.active_model || "local-vlm"],
-    ["current agent", telemetry.current_agent || "Idle"],
-    ["current task", telemetry.current_task || "Awaiting analysis"],
-    ["input type", telemetry.current_input_type || "text-only"],
-    ["progress stage", telemetry.progress_stage || "idle"],
-    ["elapsed", `${telemetry.elapsed_seconds ?? 0}s`],
-    ["cache", telemetry.cache || "unknown"],
-    ["warnings/errors", telemetry.last_warning_error || "none"],
-  ];
-  $("telemetryDl").innerHTML = rows
-    .map(([k, v]) => `<dt>${escapeHtml(k)}</dt><dd class="mono">${escapeHtml(v)}</dd>`)
-    .join("");
-}
-
 /* ─────────── warnings notice ─────────── */
-function renderWarnings(data = {}) {
+function renderWarnings(warnings) {
   const card = $("warningsCard");
-  const renderW = Array.isArray(data.render_warnings) ? data.render_warnings : [];
-  const connW = Array.isArray(data.connector_warnings) ? data.connector_warnings : [];
-  const items = [
-    ...renderW.map((w) => `render: ${w}`),
-    ...connW.map((w) => `connector: ${w}`),
-  ];
-  if (!items.length) {
-    card.classList.add("hidden");
-    card.innerHTML = "";
-    return;
-  }
-  card.classList.remove("hidden");
-  card.innerHTML = `<strong>Warnings during this run.</strong><ul>${items.map((i) => `<li>${escapeHtml(i)}</li>`).join("")}</ul>`;
+  card.classList.toggle("hidden", !warnings.length);
+  card.innerHTML = `<strong>Some links could not be checked.</strong><ul>${warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join("")}</ul>`;
 }
 
 /* ─────────── baseline ─────────── */
@@ -298,18 +267,19 @@ function renderEvaluation(job = {}) {
   const status = job.status || "idle";
   const running = status === "running" || status === "stopping";
   const summary = job.summary || {};
-  const completed = Number(job.completed || summary.completed || 0);
-  const total = Number(job.total || summary.total || 0);
-  const progress = total ? Math.min(100, Math.round((completed / total) * 100)) : 0;
+  const current = job.current;
+  const completed = summary.completed || 0;
+  const total = job.total || 0;
+  const progress = total ? Math.round((completed / total) * 100) : 0;
 
   $("evalStatusBadge").textContent = status;
   $("evalElapsed").textContent = `elapsed ${job.elapsed_seconds ?? 0}s`;
   $("evalMeterBar").style.width = `${progress}%`;
   $("evalProgressText").textContent = `${completed} of ${total} complete`;
-  $("evalCurrentTitle").textContent = job.current_id
-    ? `${job.current_id} · ${job.current_diagram || ""} · ${job.current_stage || status}`
-    : status === "idle" ? "No comparison running" : job.current_stage || status;
-  $("evalCurrentQuestion").textContent = job.current_question || "Run the benchmark to compare SchemaSense against the single-shot baseline.";
+  $("evalCurrentTitle").textContent = current
+    ? `${current.id} · ${current.diagram} · ${current.step}`
+    : status === "idle" ? "No comparison running" : status;
+  $("evalCurrentQuestion").textContent = current?.question || "Run the benchmark to compare SchemaSense against the single-shot baseline.";
 
   $("evalSchemaScore").textContent = `${summary.schemasense_correct || 0} / ${completed || total || 0}`;
   $("evalGraphScore").textContent = `${summary.graph_correct || 0} / ${completed || total || 0}`;
@@ -317,7 +287,8 @@ function renderEvaluation(job = {}) {
   $("evalSchemaMeta").textContent = `${Number(summary.schemasense_accuracy || 0).toFixed(1)}% · ${summary.schemasense_avg_seconds || 0}s avg`;
   $("evalGraphMeta").textContent = `${Number(summary.graph_accuracy || 0).toFixed(1)}% · ${summary.graph_avg_seconds || 0}s avg`;
   $("evalBaselineMeta").textContent = `${Number(summary.baseline_accuracy || 0).toFixed(1)}% · ${summary.baseline_avg_seconds || 0}s avg`;
-  $("evalLeader").textContent = summary.leader || "Pending";
+  const lead = (summary.schemasense_correct || 0) - (summary.baseline_correct || 0);
+  $("evalLeader").textContent = !completed ? "Pending" : lead > 0 ? "SchemaSense" : lead < 0 ? "Baseline" : "Tie";
 
   renderEvalTypeBreakdown(summary.by_type || [], Boolean(completed));
   renderEvalRows(job.rows || []);
@@ -376,7 +347,7 @@ function renderEvalRows(rows) {
 
 function renderEvalOutputs(outputs = {}) {
   const table = outputs.table || "";
-  const results = outputs.results || outputs.partial || "";
+  const results = outputs.results || "";
   const bits = [];
   if (table) bits.push(`<a href="${escapeHtml(table)}" target="_blank" rel="noreferrer">table</a>`);
   if (results) bits.push(`<a href="${escapeHtml(results)}" target="_blank" rel="noreferrer">json</a>`);
@@ -399,12 +370,13 @@ function setRunning(running) {
   state.startedAt = performance.now();
   $("controlTitle").textContent = "Running pipeline…";
   renderTimeline(STAGES[0]);
-  state.timer = setInterval(() => {
+  state.timer = setInterval(async () => {
     const elapsed = ((performance.now() - state.startedAt) / 1000).toFixed(1);
-    const stage = STAGES[Math.min(STAGES.length - 2, Math.floor(elapsed / 1.6))];
-    $("controlTitle").textContent = `${stage}: working…`;
     $("statusAside").textContent = `elapsed ${elapsed}s · cache pending`;
-    renderTimeline(stage);
+    const { step } = await getJson("/api/analyze/step");
+    if (!step || !state.running) return;
+    $("controlTitle").textContent = `${step}: working…`;
+    renderTimeline(step);
   }, 480);
 }
 
@@ -426,8 +398,6 @@ async function analyze() {
     form.append("compare_baseline", $("baselineToggle").checked ? "true" : "false");
 
     const data = await getJson("/api/analyze", { method: "POST", body: form });
-    state.latest = data;
-
     setStatusLine(data);
     $("controlTitle").textContent = "Answer ready";
     $("statusAside").textContent = `elapsed ${data.timing?.total_seconds ?? 0}s · ${data.cache_hit ? "cache hit" : "cache miss"}`;
@@ -435,9 +405,8 @@ async function analyze() {
     renderAnswer(data);
     renderPipeline(data);
     renderTrace(data);
-    renderTelemetry(data.telemetry || {});
     renderBaseline(data);
-    renderWarnings(data);
+    renderWarnings(data.connector_warnings);
   } catch (error) {
     $("errorCard").textContent = String(error.message || error);
     $("errorCard").classList.remove("hidden");
@@ -505,9 +474,9 @@ async function init() {
   renderTimeline("idle");
   requestAnimationFrame(() => moveTabIndicator());
   try {
-    const data = await getJson("/api/demo/state");
-    state.diagrams = data.diagrams || [];
-    state.questions = data.questions || [];
+    const data = await getJson("/api/state");
+    state.diagrams = data.diagrams;
+    state.questions = data.questions;
     renderSamples();
     setStatusLine(data);
     fetchEvalStatus();

@@ -59,7 +59,7 @@ The [installation guide](https://nawfel-9.github.io/SchemaScence/guide/install/)
 - **[Project report](https://nawfel-9.github.io/SchemaScence/)**, in English and [French](https://nawfel-9.github.io/SchemaScence/fr/): method, figures, measured results and limits.
 - Research paper: [English](docs/research_paper_en.pdf), [French](docs/research_paper_fr.pdf).
 - [Project report as PDF](docs/schemasense_rapport.pdf) and presentation ([English](https://nawfel-9.github.io/SchemaScence/presentation/), [French](https://nawfel-9.github.io/SchemaScence/presentation/fr/)).
-- [Guide to every file](docs/ARCHITECTURE.md) and [how to repeat the experiments](experiments/README.md).
+- [Architecture of the code](docs/ARCHITECTURE.md) and [how to repeat the experiments](experiments/README.md).
 
 ## Authors
 

@@ -51,6 +51,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -69,7 +71,7 @@ OUT_MD = ROOT / "paper" / "tables" / "ablation_summary.md"
 ALL_CONFIGS = ["single_shot", "graph_only", "hybrid"]
 
 
-def run_config(config: str, image_path: str, question: str, qtype: str) -> dict[str, Any]:
+def run_config(config: str, image_path: str, question: str) -> dict[str, Any]:
     """Run one configuration on one question. Returns a metrics dict.
 
     vlm_calls counts only the pipeline's calls (the counter is read before grading).
@@ -78,7 +80,8 @@ def run_config(config: str, image_path: str, question: str, qtype: str) -> dict[
     started = time.perf_counter()
 
     if config == "single_shot":
-        out = baseline_answer(image_path, question)
+        with Image.open(image_path) as opened:
+            out = baseline_answer(opened.copy(), question)
         elapsed = round(time.perf_counter() - started, 3)
         return {
             "answer": str(out.get("answer", "")),
@@ -93,9 +96,8 @@ def run_config(config: str, image_path: str, question: str, qtype: str) -> dict[
         }
 
     use_hybrid = config == "hybrid"
-    out = schemasense(image_path, question, use_cache=True, question_type=qtype, use_hybrid=use_hybrid)
+    out = schemasense(image_path, question, use_hybrid=use_hybrid)
     elapsed = round(time.perf_counter() - started, 3)
-    decision = out.get("hybrid_decision", {}) if isinstance(out.get("hybrid_decision"), dict) else {}
     return {
         "answer": str(out.get("answer", "")),
         "confidence": float(out.get("confidence", 0.0)),
@@ -104,7 +106,7 @@ def run_config(config: str, image_path: str, question: str, qtype: str) -> dict[
         "graph_nodes": int(out.get("graph_stats", {}).get("nodes", 0)),
         "graph_edges": int(out.get("graph_stats", {}).get("edges", 0)),
         "used_image_lookup": bool(out.get("used_image_lookup", False)),
-        "final_answer_source": str(decision.get("final_answer_source", "graph")),
+        "final_answer_source": out["answer_source"],
         "cache_hit": bool(out.get("cache_hit", False)),
         "n_detections": int(out.get("n_detections", 0)),
         "timing": out.get("timing", {}),
@@ -140,7 +142,7 @@ def main() -> None:
             "configs": {},
         }
         for config in args.configs:
-            metrics = run_config(config, image_path, question, qtype)
+            metrics = run_config(config, image_path, question)
             correct, judge = grade(question, gold, metrics["answer"], qtype)
             metrics["correct"] = bool(correct)
             metrics["judge"] = judge

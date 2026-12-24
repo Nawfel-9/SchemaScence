@@ -1,32 +1,23 @@
+"""Finds the symbols of a drawing with the model, then adjusts their boxes to the drawn shapes."""
+
 from __future__ import annotations
 
 import json
 import math
 import re
-import sys
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFont, ImageStat
+import cv2
+import numpy as np
+from PIL import Image, ImageStat
 
-try:
-    import cv2
-    import numpy as np
-except ImportError:
-    cv2 = None
-    np = None
-
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-
+from src.agents.cartographer import merge_detections, tile_image
+from src.common import iou
 from src.vlm import ask_vlm_json
 
-
-BBOX_FORMAT = "percent"
-MODEL_BBOX_SCALE = "qwen_0_1000"
 CONFIDENCE_THRESHOLD = 0.3
+# Smallest box kept, in percent of the tile.
 MIN_BBOX_SIDE_PERCENT = 0.35
 MIN_BBOX_AREA_PERCENT = 0.25
 
@@ -87,6 +78,9 @@ SYMBOL_TYPES = {
     ],
 }
 
+# Each name once, in order: some symbols belong to several kinds of drawing.
+CANONICAL_SYMBOLS = list(dict.fromkeys(name for group in SYMBOL_TYPES.values() for name in group))
+
 REFINABLE_SYMBOL_TYPES = {
     "motor",
     "pressure_indicator",
@@ -114,8 +108,6 @@ SYMBOL_ALIASES = {
     "pipe": "pipe_line",
 }
 
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
-
 
 @dataclass(frozen=True)
 class ShapeCandidate:
@@ -129,43 +121,23 @@ class ShapeCandidate:
     vertical_density: float = 0.0
 
 
-def spot_symbols(
-    image: Image.Image,
-    debug: bool = False,
-) -> list[dict[str, Any]]:
-    """Detect visible engineering symbols and return percent-normalized boxes."""
-    symbol_list = _canonical_symbol_list()
-    prompt = _build_prompt(symbol_list)
+def spot_all_symbols(image: Image.Image) -> list[dict[str, Any]]:
+    """Find the symbols of a complete drawing, tile by tile."""
+    return merge_detections([(tile, spot_symbols(tile["image"])) for tile in tile_image(image)])
 
-    result = ask_vlm_json(prompt, image=image, temperature=0.0, max_tokens=1536)
-    if debug:
-        print("RAW SPOTTER RESULT:")
-        print(json.dumps(result, indent=2))
-    symbols = _refine_symbols_with_image(image, _post_process(result, symbol_list))
 
+def spot_symbols(image: Image.Image) -> list[dict[str, Any]]:
+    """Find the symbols of one tile. Boxes are in percent of the tile."""
+    prompt = _build_prompt(CANONICAL_SYMBOLS)
+    symbols = _refine_symbols_with_image(image, _post_process(ask_vlm_json(prompt, image=image, max_tokens=1536)))
     if not symbols and _image_stddev(image) > 10:
-        retry_prompt = (
-            prompt
-            + "\n\nLook again for small but clear engineering symbols. Return [] only if no "
+        # The tile is not blank, so it is worth a second look.
+        prompt += (
+            "\n\nLook again for small but clear engineering symbols. Return [] only if no "
             "canonical symbol is visible."
         )
-        result = ask_vlm_json(retry_prompt, image=image, retries=1, temperature=0.0, max_tokens=1536)
-        if debug:
-            print("RAW SPOTTER RETRY RESULT:")
-            print(json.dumps(result, indent=2))
-        symbols = _refine_symbols_with_image(image, _post_process(result, symbol_list))
-
-    return symbols
-
-
-def _canonical_symbol_list() -> list[str]:
-    symbols: list[str] = []
-    seen: set[str] = set()
-    for group in SYMBOL_TYPES.values():
-        for symbol in group:
-            if symbol not in seen:
-                seen.add(symbol)
-                symbols.append(symbol)
+        result = ask_vlm_json(prompt, image=image, retries=1, max_tokens=1536)
+        symbols = _refine_symbols_with_image(image, _post_process(result))
     return symbols
 
 
@@ -206,32 +178,20 @@ Only include symbols you are reasonably confident about.
 Use only symbol_type values from the canonical list."""
 
 
-def _post_process(
-    result: dict[str, Any] | list[Any],
-    allowed_symbols: list[str] | None = None,
-) -> list[dict[str, Any]]:
-    raw_items = _extract_symbol_items(result)
-    if not raw_items:
-        return []
-
-    allowed = set(allowed_symbols or [])
+def _post_process(result: dict[str, Any] | list[Any]) -> list[dict[str, Any]]:
+    """Keep the usable detections of the model's answer, with clean names and boxes."""
     symbols: list[dict[str, Any]] = []
-    for item in raw_items:
+    for item in _extract_symbol_items(result):
         if not isinstance(item, dict):
             continue
-
-        symbol_type = _normalize_symbol_type(item.get("symbol_type"), allowed)
-        if not symbol_type:
-            continue
-
-        confidence = _as_float(item.get("confidence"), 0.0)
-        if confidence < CONFIDENCE_THRESHOLD:
-            continue
-
+        symbol_type = _normalize_symbol_type(item.get("symbol_type"))
         bbox = _normalize_bbox(_extract_bbox(item))
-        if bbox is None:
+        try:
+            confidence = float(item.get("confidence", 0.0))
+        except (TypeError, ValueError):
             continue
-
+        if symbol_type not in CANONICAL_SYMBOLS or bbox is None or not confidence >= CONFIDENCE_THRESHOLD:
+            continue
         symbols.append(
             {
                 "symbol_type": symbol_type,
@@ -240,15 +200,12 @@ def _post_process(
                 "confidence": round(confidence, 3),
             }
         )
-
     return _dedupe_symbols(symbols)
 
 
 def _extract_symbol_items(result: dict[str, Any] | list[Any]) -> list[Any]:
     if isinstance(result, list):
         return result
-    if not isinstance(result, dict):
-        return []
     for key in ("symbols", "detections", "items", "objects"):
         value = result.get(key)
         if isinstance(value, list):
@@ -256,12 +213,9 @@ def _extract_symbol_items(result: dict[str, Any] | list[Any]) -> list[Any]:
     return []
 
 
-def _normalize_symbol_type(value: Any, allowed: set[str]) -> str:
-    normalized = re.sub(r"[^a-z0-9]+", "_", str(value or "").strip().lower()).strip("_")
-    normalized = SYMBOL_ALIASES.get(normalized, normalized)
-    if allowed and normalized not in allowed:
-        return ""
-    return normalized
+def _normalize_symbol_type(value: Any) -> str:
+    name = re.sub(r"[^a-z0-9]+", "_", str(value or "").lower()).strip("_")
+    return SYMBOL_ALIASES.get(name, name)
 
 
 def _extract_bbox(item: dict[str, Any]) -> Any:
@@ -294,26 +248,21 @@ def _normalize_bbox(value: Any) -> list[float] | None:
 
 
 def _coerce_bbox_parts(value: Any) -> list[float] | None:
-    if isinstance(value, dict):
-        lowered = {str(key).lower(): val for key, val in value.items()}
-        if all(key in lowered for key in ("x1", "y1", "x2", "y2")):
-            value = [lowered["x1"], lowered["y1"], lowered["x2"], lowered["y2"]]
-        elif all(key in lowered for key in ("left", "top", "right", "bottom")):
-            value = [lowered["left"], lowered["top"], lowered["right"], lowered["bottom"]]
-        elif all(key in lowered for key in ("x", "y", "width", "height")):
-            x = _as_float(lowered["x"], math.nan)
-            y = _as_float(lowered["y"], math.nan)
-            width = _as_float(lowered["width"], math.nan)
-            height = _as_float(lowered["height"], math.nan)
-            value = [x, y, x + width, y + height]
-
-    if not isinstance(value, list | tuple) or len(value) != 4:
+    """Read a box written as a list or as one of the usual dictionaries."""
+    try:
+        if isinstance(value, dict):
+            box = {str(key).lower(): float(number) for key, number in value.items()}
+            if "width" in box:
+                parts = [box["x"], box["y"], box["x"] + box["width"], box["y"] + box["height"]]
+            elif "left" in box:
+                parts = [box["left"], box["top"], box["right"], box["bottom"]]
+            else:
+                parts = [box["x1"], box["y1"], box["x2"], box["y2"]]
+        else:
+            parts = [float(number) for number in value]
+    except (KeyError, TypeError, ValueError):
         return None
-
-    parts = [_as_float(part, math.nan) for part in value]
-    if any(not math.isfinite(part) for part in parts):
-        return None
-    return parts
+    return parts if len(parts) == 4 and all(map(math.isfinite, parts)) else None
 
 
 def _to_percent_coordinates(raw: list[float]) -> list[float] | None:
@@ -333,30 +282,24 @@ def _to_percent_coordinates(raw: list[float]) -> list[float] | None:
 
 
 def _dedupe_symbols(symbols: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    deduped: list[dict[str, Any]] = []
+    """Drop a detection when a better one of the same type covers the same place."""
+    kept: list[dict[str, Any]] = []
     for symbol in sorted(symbols, key=_symbol_quality, reverse=True):
-        duplicate = False
-        for index, existing in enumerate(deduped):
-            same_type = symbol["symbol_type"] == existing["symbol_type"]
-            same_label = symbol["label"].casefold() == existing["label"].casefold()
-            iou = _bbox_iou(symbol["bbox"], existing["bbox"])
-            if same_type and same_label and iou > 0.7:
-                duplicate = True
+        for other in kept:
+            if symbol["symbol_type"] != other["symbol_type"]:
+                continue
+            same_label = symbol["label"].casefold() == other["label"].casefold()
+            if iou(symbol["bbox"], other["bbox"]) > (0.7 if same_label else 0.92):
                 break
-            if same_type and iou > 0.92:
-                duplicate = True
-                if _symbol_quality(symbol) > _symbol_quality(existing):
-                    deduped[index] = symbol
-                break
-        if not duplicate:
-            deduped.append(symbol)
-    return sorted(deduped, key=lambda item: (item["bbox"][1], item["bbox"][0], -item["confidence"]))
+        else:
+            kept.append(symbol)
+    return sorted(kept, key=lambda item: (item["bbox"][1], item["bbox"][0], -item["confidence"]))
 
 
 def _symbol_quality(symbol: dict[str, Any]) -> float:
-    score = float(symbol.get("confidence", 0.0))
-    label = str(symbol.get("label", "")).strip().casefold()
-    symbol_type = str(symbol.get("symbol_type", ""))
+    score = symbol["confidence"]
+    label = symbol["label"].casefold()
+    symbol_type = symbol["symbol_type"]
     if label:
         score += 0.06
     if symbol.get("bbox_source") == "vlm+geometry":
@@ -369,12 +312,10 @@ def _symbol_quality(symbol: dict[str, Any]) -> float:
 
 
 def _refine_symbols_with_image(image: Image.Image, symbols: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    if cv2 is None or np is None or not symbols:
-        return symbols
+    if not symbols:
+        return []
 
     candidates = _shape_candidates(image)
-    if not candidates:
-        return symbols
 
     refined: list[dict[str, Any]] = []
     for symbol in symbols:
@@ -652,25 +593,6 @@ def _bbox_intersection_area(
     return max(0.0, x2 - x1) * max(0.0, y2 - y1)
 
 
-def _bbox_iou(a: list[float], b: list[float]) -> float:
-    ax1, ay1, ax2, ay2 = a
-    bx1, by1, bx2, by2 = b
-    ix1, iy1 = max(ax1, bx1), max(ay1, by1)
-    ix2, iy2 = min(ax2, bx2), min(ay2, by2)
-    intersection = max(0.0, ix2 - ix1) * max(0.0, iy2 - iy1)
-    area_a = max(0.0, ax2 - ax1) * max(0.0, ay2 - ay1)
-    area_b = max(0.0, bx2 - bx1) * max(0.0, by2 - by1)
-    union = area_a + area_b - intersection
-    return intersection / union if union else 0.0
-
-
-def _as_float(value: Any, default: float) -> float:
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
 def _clamp(value: float) -> float:
     return max(0.0, min(100.0, value))
 
@@ -678,26 +600,6 @@ def _clamp(value: float) -> float:
 def _image_stddev(image: Image.Image) -> float:
     stat = ImageStat.Stat(image.convert("L"))
     return float(stat.stddev[0])
-
-
-def _first_diagram() -> Path | None:
-    diagrams_dir = ROOT / "data" / "diagrams"
-    images = sorted(
-        diagrams_dir.glob("*"),
-        key=lambda path: (not path.stem.isdigit(), int(path.stem) if path.stem.isdigit() else path.name),
-    )
-    return next((path for path in images if path.suffix.lower() in IMAGE_EXTENSIONS), None)
-
-
-def _diagram_from_args() -> tuple[Path | None, bool]:
-    args = [arg for arg in sys.argv[1:] if arg != "--debug"]
-    debug = "--debug" in sys.argv[1:]
-    if args:
-        path = Path(args[0])
-        if not path.is_absolute():
-            path = ROOT / path
-        return path, debug
-    return _first_diagram(), debug
 
 
 def _percent_bbox_to_pixels(bbox: list[float], image_size: tuple[int, int]) -> list[float]:
@@ -715,79 +617,3 @@ def _pixel_bbox_to_percent(bbox: tuple[float, float, float, float], image_size: 
         round(_clamp(x2 / width * 100), 3),
         round(_clamp(y2 / height * 100), 3),
     ]
-
-
-def annotate_image(image: Image.Image, symbols: list[dict[str, Any]]) -> Image.Image:
-    annotated = image.convert("RGB").copy()
-    draw = ImageDraw.Draw(annotated)
-    font = ImageFont.load_default()
-
-    for symbol in symbols:
-        box = _percent_bbox_to_pixels(symbol["bbox"], annotated.size)
-        label = symbol["symbol_type"]
-        if symbol["label"]:
-            label = f"{label} {symbol['label']}"
-        draw.rectangle(box, outline="#dc2626", width=3)
-        text_x = box[0] + 3
-        text_y = max(0, box[1] - 16)
-        text_box = draw.textbbox((text_x, text_y), label, font=font)
-        draw.rectangle(
-            [text_box[0] - 2, text_box[1] - 2, text_box[2] + 2, text_box[3] + 2],
-            fill="white",
-            outline="#dc2626",
-        )
-        draw.text((text_x, text_y), label, fill="#dc2626", font=font)
-
-    return annotated
-
-
-def save_annotated(image: Image.Image, symbols: list[dict[str, Any]], output_path: Path) -> None:
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    annotate_image(image, symbols).save(output_path)
-
-
-def save_spotter_result(
-    image_name: str,
-    image_size: tuple[int, int],
-    symbols: list[dict[str, Any]],
-    output_path: Path,
-) -> None:
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "image": image_name,
-        "image_size": {"width": image_size[0], "height": image_size[1]},
-        "bbox_format": BBOX_FORMAT,
-        "model_bbox_scale": MODEL_BBOX_SCALE,
-        "symbols": symbols,
-    }
-    output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-
-
-def _display_path(path: Path) -> str:
-    try:
-        return path.relative_to(ROOT).as_posix()
-    except ValueError:
-        return str(path)
-
-
-if __name__ == "__main__":
-    diagram_path, debug_mode = _diagram_from_args()
-    if diagram_path is None:
-        raise SystemExit("No image found in data/diagrams/")
-    if not diagram_path.exists():
-        raise SystemExit(f"Image not found: {diagram_path}")
-
-    print(f"Testing Spotter on: {_display_path(diagram_path)}")
-    with Image.open(diagram_path) as opened:
-        diagram = opened.copy()
-
-    spotted = spot_symbols(diagram, debug=debug_mode)
-    print(json.dumps(spotted, indent=2))
-
-    output_dir = ROOT / "outputs" / "spotter"
-    image_output = output_dir / f"{diagram_path.stem}_symbols.png"
-    json_output = output_dir / f"{diagram_path.stem}_symbols.json"
-    save_annotated(diagram, spotted, image_output)
-    save_spotter_result(diagram_path.name, diagram.size, spotted, json_output)
-    print(f"Annotated image saved to: {_display_path(image_output)}")
-    print(f"Detection JSON saved to: {_display_path(json_output)}")

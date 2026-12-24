@@ -29,7 +29,7 @@ class CartographerTests(unittest.TestCase):
         image = Image.new("RGB", (2000, 1500), "white")
         tile = tile_image(image, tile_size=768, overlap=0.2)[-1]
 
-        self.assertEqual(bbox_tile_to_full([0, 0, 100, 100], tile, image), [1232, 732, 2000, 1500])
+        self.assertEqual(bbox_tile_to_full([0, 0, 100, 100], tile), [1232, 732, 2000, 1500])
 
     def test_merge_detections_keeps_highest_confidence_duplicate(self) -> None:
         image = Image.new("RGB", (1000, 1000), "white")

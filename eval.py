@@ -1,26 +1,23 @@
+"""Compares SchemaSense with a single question about the whole picture, on every question of the test set.
+
+    python eval.py
+"""
+
 from __future__ import annotations
 
 import json
 import re
-import sys
 import time
-from collections import defaultdict
-from pathlib import Path
+from collections.abc import Callable
 
-ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+from PIL import Image
 
 from src.baseline import baseline_answer
+from src.common import DIAGRAMS_DIR, OUTPUTS_DIR, QUESTIONS_PATH
 from src.orchestrator import schemasense
 from src.vlm import ask_vlm
 
-QUESTIONS_PATH = ROOT / "data" / "questions.json"
-DIAGRAMS_DIR = ROOT / "data" / "diagrams"
-OUTPUTS_DIR = ROOT / "outputs"
-EVAL_OUTPUTS_DIR = OUTPUTS_DIR / "eval"
-PARTIAL_PATH = EVAL_OUTPUTS_DIR / "partial.json"
-RESULTS_PATH = EVAL_OUTPUTS_DIR / "results.json"
+RESULTS_PATH = OUTPUTS_DIR / "eval" / "results.json"
 TABLE_PATH = OUTPUTS_DIR / "results_table.md"
 
 NUMBER_WORDS = {
@@ -83,7 +80,7 @@ def _llm_grade(question: str, gold: str, predicted: str) -> bool:
         f"Gold answer: {gold}\n"
         f"Predicted answer: {predicted}\n"
     )
-    result = ask_vlm(prompt, image=None, temperature=0)
+    result = ask_vlm(prompt)
     return result.strip().upper().startswith("YES")
 
 
@@ -91,10 +88,7 @@ def _first_number(value: str) -> int | None:
     text = str(value or "").lower()
     match = re.search(r"-?\d+", text)
     if match:
-        try:
-            return int(match.group())
-        except ValueError:
-            return None
+        return int(match.group())
     for word, number in NUMBER_WORDS.items():
         if re.search(rf"\b{word}\b", text):
             return number
@@ -109,10 +103,7 @@ def _split_value_unit(text: str) -> tuple[float | None, str]:
     match = re.match(r"^\s*(-?\d+(?:\.\d+)?)\s*([a-z%°/]*[a-z%/]?)\s*$", text)
     if not match:
         return None, ""
-    try:
-        return float(match.group(1)), match.group(2).strip()
-    except ValueError:
-        return None, ""
+    return float(match.group(1)), match.group(2).strip()
 
 
 def _close(a: float, b: float, tol: float = 0.05) -> bool:
@@ -125,9 +116,8 @@ def _close(a: float, b: float, tol: float = 0.05) -> bool:
 def grade_row(item: dict, ss: dict, bl: dict) -> dict:
     """Grade the full pipeline, its graph answer alone, and a separate baseline call."""
     question, gold, qtype = str(item["question"]), str(item["answer"]), str(item.get("type", ""))
-    timing = ss.get("timing", {})
-    total_seconds = timing.get("total_seconds", 0)
-    graph_answer = str((ss.get("graph_answer") or {}).get("answer", ""))
+    total_seconds = ss["timing"]["total_seconds"]
+    graph_answer = ss["graph_answer"]["answer"]
     ss_correct, ss_judge = grade(question, gold, ss["answer"], qtype)
     graph_correct, graph_judge = grade(question, gold, graph_answer, qtype)
     bl_correct, bl_judge = grade(question, gold, bl["answer"], qtype)
@@ -142,89 +132,105 @@ def grade_row(item: dict, ss: dict, bl: dict) -> dict:
         "ss_judge": ss_judge,
         "graph_judge": graph_judge,
         "bl_judge": bl_judge,
-        "ss_source": (ss.get("hybrid_decision") or {}).get("final_answer_source", "graph"),
+        "ss_source": ss["answer_source"],
         "ss_seconds": total_seconds,
-        "graph_seconds": round(max(0.0, total_seconds - timing.get("visual_fallback_seconds", 0)), 3),
-        "bl_seconds": bl.get("elapsed_seconds", 0),
+        "graph_seconds": round(max(0.0, total_seconds - ss["timing"]["visual_fallback_seconds"]), 3),
+        "bl_seconds": bl["elapsed_seconds"],
     }
 
 
-def run_eval() -> list[dict]:
-    questions = json.loads(QUESTIONS_PATH.read_text(encoding="utf-8"))
+def load_questions() -> list[dict]:
+    return json.loads(QUESTIONS_PATH.read_text(encoding="utf-8"))
+
+
+def run_eval(
+    questions: list[dict],
+    on_step: Callable[[dict, str], None] = lambda item, step: None,
+    on_row: Callable[[list[dict]], None] = lambda rows: None,
+    should_stop: Callable[[], bool] = lambda: False,
+) -> list[dict]:
+    """
+    Answer and grade the questions. The results are saved after each one, so stopping loses nothing.
+
+    on_step is called when a step of a question starts, on_row when a question is finished.
+    """
     rows: list[dict] = []
-    OUTPUTS_DIR.mkdir(exist_ok=True)
-    EVAL_OUTPUTS_DIR.mkdir(parents=True, exist_ok=True)
-    for index, item in enumerate(questions, start=1):
-        image_path = DIAGRAMS_DIR / item["diagram"]
-        question = str(item["question"])
-        qtype = str(item.get("type", ""))
+    RESULTS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    for item in questions:
+        if should_stop():
+            break
         started = time.perf_counter()
-        ss = schemasense(str(image_path), question, question_type=qtype)
-        bl = baseline_answer(str(image_path), question)
+        path = DIAGRAMS_DIR / item["diagram"]
+        on_step(item, "SchemaSense")
+        ss = schemasense(path, item["question"])
+        on_step(item, "Baseline")
+        with Image.open(path) as opened:
+            bl = baseline_answer(opened.copy(), item["question"])
+        on_step(item, "Judging")
         row = grade_row(item, ss, bl)
         row["elapsed_seconds"] = round(time.perf_counter() - started, 3)
         rows.append(row)
-        if index % 5 == 0:
-            PARTIAL_PATH.write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    RESULTS_PATH.write_text(json.dumps(rows, indent=2), encoding="utf-8")
-    TABLE_PATH.write_text(results_table(rows), encoding="utf-8")
-    PARTIAL_PATH.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+        RESULTS_PATH.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+        TABLE_PATH.write_text(results_table(rows), encoding="utf-8")
+        on_row(rows)
     return rows
 
 
+def summarize(rows: list[dict]) -> dict:
+    """Correct answers, accuracy and mean time of the three methods, overall and by question type."""
+    methods = {"schemasense": "ss", "graph": "graph", "baseline": "bl"}
+    count = len(rows)
+    summary: dict = {"completed": count}
+    for name, prefix in methods.items():
+        correct = sum(row[f"{prefix}_correct"] for row in rows)
+        summary[f"{name}_correct"] = correct
+        summary[f"{name}_accuracy"] = round(correct / count * 100, 1) if count else 0.0
+        seconds = sum(row[f"{prefix}_seconds"] for row in rows)
+        summary[f"{name}_avg_seconds"] = round(seconds / count, 2) if count else 0.0
+
+    summary["by_type"] = []
+    for qtype in sorted({row["type"] for row in rows}):
+        same = [row for row in rows if row["type"] == qtype]
+        scores = {name: sum(row[f"{prefix}_correct"] for row in same) for name, prefix in methods.items()}
+        summary["by_type"].append({"type": qtype, "total": len(same), **scores})
+    return summary
+
+
 def results_table(rows: list[dict]) -> str:
-    ss_total = sum(1 for row in rows if row["ss_correct"])
-    graph_total = sum(1 for row in rows if row.get("graph_correct"))
-    bl_total = sum(1 for row in rows if row["bl_correct"])
     lines = [
         "| ID | Diagram | Type | Gold | SchemaSense | SS OK | Graph only | Graph OK | Baseline | BL OK | Judge |",
         "|---|---|---|---|---|---:|---|---:|---|---:|---|",
     ]
-    for row in rows:
-        lines.append(
-            "| {id} | {diagram} | {type} | {gold} | {ss} | {ss_ok} | {graph} | {graph_ok} | {bl} | {bl_ok} | {judge} |".format(
-                id=_cell(row.get("id", "")),
-                diagram=_cell(row.get("diagram", "")),
-                type=_cell(row.get("type", "")),
-                gold=_cell(row.get("answer", "")),
-                ss=_cell(row.get("predicted_ss", "")),
-                ss_ok="YES" if row.get("ss_correct") else "NO",
-                graph=_cell(row.get("predicted_graph", "")),
-                graph_ok="YES" if row.get("graph_correct") else "NO",
-                bl=_cell(row.get("predicted_bl", "")),
-                bl_ok="YES" if row.get("bl_correct") else "NO",
-                judge=_cell(row.get("ss_judge", "")),
-            )
-        )
-    lines.append("")
-    lines.append(f"SchemaSense accuracy: {ss_total}/{len(rows)}")
-    lines.append(f"Graph-only accuracy: {graph_total}/{len(rows)}")
-    lines.append(f"Baseline accuracy: {bl_total}/{len(rows)}")
-    lines.extend(["", "## Per-type accuracy", "", "| Type | SchemaSense | Graph only | Baseline | N |", "|---|---:|---:|---:|---:|"])
-    for qtype, ss_hits, graph_hits, bl_hits, total in _per_type_breakdown(rows):
-        lines.append(f"| {qtype} | {ss_hits}/{total} | {graph_hits}/{total} | {bl_hits}/{total} | {total} |")
+    columns = ("id", "diagram", "type", "answer", "predicted_ss", "ss_correct", "predicted_graph", "graph_correct",
+               "predicted_bl", "bl_correct", "ss_judge")
+    lines.extend("| " + " | ".join(_cell(row[column]) for column in columns) + " |" for row in rows)
+
+    summary = summarize(rows)
+    lines += [
+        "",
+        f"SchemaSense accuracy: {summary['schemasense_correct']}/{len(rows)}",
+        f"Graph-only accuracy: {summary['graph_correct']}/{len(rows)}",
+        f"Baseline accuracy: {summary['baseline_correct']}/{len(rows)}",
+        "",
+        "## Per-type accuracy",
+        "",
+        "| Type | SchemaSense | Graph only | Baseline | N |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for item in summary["by_type"]:
+        total = item["total"]
+        lines.append(f"| {item['type']} | {item['schemasense']}/{total} | {item['graph']}/{total} "
+                     f"| {item['baseline']}/{total} | {total} |")
     return "\n".join(lines) + "\n"
 
 
-def _per_type_breakdown(rows: list[dict]) -> list[tuple[str, int, int, int, int]]:
-    by_type: dict[str, list[dict]] = defaultdict(list)
-    for row in rows:
-        by_type[str(row.get("type") or "unknown")].append(row)
-    return [
-        (
-            qtype,
-            sum(1 for r in items if r.get("ss_correct")),
-            sum(1 for r in items if r.get("graph_correct")),
-            sum(1 for r in items if r.get("bl_correct")),
-            len(items),
-        )
-        for qtype, items in sorted(by_type.items())
-    ]
-
-
 def _cell(value: object) -> str:
+    if isinstance(value, bool):
+        return "YES" if value else "NO"
     return str(value).replace("|", "\\|").replace("\n", " ").strip()
 
 
 if __name__ == "__main__":
-    print(json.dumps({"results": len(run_eval()), "table": str(TABLE_PATH)}, indent=2))
+    summary = summarize(run_eval(load_questions()))
+    print(json.dumps(summary, indent=2))
+    print(f"Table: {TABLE_PATH}")
