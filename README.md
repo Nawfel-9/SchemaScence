@@ -63,4 +63,4 @@ The [installation guide](https://nawfel-9.github.io/SchemaScence/guide/install/)
 
 ## Authors
 
-[Naoufal El Khamkhoumi](https://github.com/Nawfel-9), Abdellah Baqua, Hachim Bouabdillah.
+[Naoufal El Khamkhoumi](https://github.com/Nawfel-9), [Abdellah Baqua](https://github.com/AbdellahBaqua), Hachim Bouabdillah.
